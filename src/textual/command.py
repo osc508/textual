@@ -720,6 +720,7 @@ class CommandPalette(SystemModalScreen[None]):
         )
         self.add_class("--textual-command-palette")
 
+        self.semantic_label = "Command palette"
         self._selected_command: DiscoveryHit | Hit | None = None
         """The command that was selected by the user."""
         self._busy_timer: Timer | None = None
@@ -794,11 +795,15 @@ class CommandPalette(SystemModalScreen[None]):
         with Vertical(id="--container"):
             with Horizontal(id="--input"):
                 yield SearchIcon()
-                yield CommandInput(placeholder=self._placeholder, select_on_focus=False)
+                command_input = CommandInput(
+                    placeholder=self._placeholder, select_on_focus=False
+                )
+                yield command_input
                 if not self.run_on_select:
                     yield Button("\u25b6")
             with Vertical(id="--results"):
-                yield CommandList()
+                command_input.semantic_popup = command_list = CommandList()
+                yield command_list
                 yield LoadingIndicator()
 
     def _on_click(self, event: Click) -> None:  # type: ignore[override]

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import ClassVar, Optional
 
 import rich.repr
+from osc508 import Element
 from rich.console import RenderableType
 
 from textual import _widget_navigation
@@ -313,3 +314,9 @@ class RadioSet(VerticalScroll, can_focus=True, can_focus_children=False):
         if self._selected is not None:
             button = self._nodes[self._selected]
             self.call_after_refresh(self.scroll_to_widget, button, animate=False)
+
+    def get_semantics(self) -> Element | None:
+        active = None
+        if self._selected is not None and self._selected < len(self._nodes):
+            active = self._nodes[self._selected].semantic_key
+        return Element("radiogroup", active_descendant=active, actions=("focus",))

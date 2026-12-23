@@ -9,6 +9,8 @@ from rich.text import Text
 if TYPE_CHECKING:
     from textual.app import RenderResult
 
+from osc508 import Element
+
 from textual import on
 from textual.color import Gradient
 from textual.events import InputEvent, Mount
@@ -91,3 +93,6 @@ class LoadingIndicator(Widget):
         indicator = Text.assemble(*dots)
         indicator.rstrip()
         return indicator
+
+    def get_semantics(self) -> Element | None:
+        return Element("status", label="Loading")

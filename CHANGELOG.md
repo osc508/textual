@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- Added a description of what is on screen for screen readers, in terminals that support [OSC 508](https://github.com/osc508/spec)
+- Added `Widget.get_semantics`, `Widget.perform_semantic_action`, `Widget.semantic_children`, `Widget.semantic_label`, `Widget.semantic_popup` and `Widget.semantic_key`, for widgets that describe themselves
+- Added `App.announce`
+- Added `Tree.get_node_text`
+- Added `textual.semantics`
+- Added `TEXTUAL_SEMANTICS` env var, which turns the description off when it is `0`
 - Added `messages.TerminalSequence`, for private CSI sequences and OSC 508 messages from the terminal that Textual has no other message for
 
 ### Fixed

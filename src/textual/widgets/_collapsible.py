@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from osc508 import Action as SemanticAction
+from osc508 import Element
+
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -94,6 +97,21 @@ class CollapsibleTitle(Static, can_focus=True):
 
     def _watch_collapsed(self, collapsed: bool) -> None:
         self._update_label()
+
+    def get_semantics(self) -> Element | None:
+        assert isinstance(self.label, Content)
+        return Element(
+            "button",
+            label=self.label.plain,
+            expanded=not self.collapsed,
+            actions=("click", "focus", "expand" if self.collapsed else "collapse"),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if action.name == "focus":
+            self.focus()
+        else:
+            self.post_message(self.Toggle())
 
 
 class Collapsible(Widget):

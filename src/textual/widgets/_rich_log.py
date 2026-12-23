@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from typing import TYPE_CHECKING, NamedTuple, Optional, cast
 
+from osc508 import Element
 from rich.console import RenderableType
 from rich.highlighter import Highlighter, ReprHighlighter
 from rich.measure import measure_renderables
@@ -318,3 +319,12 @@ class RichLog(ScrollView, can_focus=True):
 
         self._line_cache[key] = line
         return line
+
+    def get_semantics(self) -> Element | None:
+        top = self.scroll_offset.y
+        lines = self.lines[top : top + self.scrollable_content_region.height]
+        return Element(
+            "log",
+            value="\n".join(line.text.rstrip() for line in lines),
+            actions=("focus", "scroll_up", "scroll_down"),
+        )

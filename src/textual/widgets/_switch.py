@@ -8,6 +8,8 @@ if TYPE_CHECKING:
     from textual.app import RenderResult
     from typing_extensions import Self
 
+from osc508 import Element
+
 from textual.binding import Binding, BindingType
 from textual.events import Click
 from textual.geometry import Size
@@ -219,3 +221,6 @@ class Switch(Widget, can_focus=True):
         """
         self.value = not self.value
         return self
+
+    def get_semantics(self) -> Element | None:
+        return Element("switch", checked=self.value, actions=("click", "focus"))
