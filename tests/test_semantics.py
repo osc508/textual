@@ -167,7 +167,7 @@ async def test_controls():
             '  radio "One" checked=false [click]',
             '  radio "Two" checked=true [click]',
             'button "More" collapsed [click, focus, expand]',
-            'progressbar value="25%"',
+            'progressbar value="25%" num=1',
         ]
         progress = app.find("progressbar")
         assert (progress.num, progress.min, progress.max) == (1, 0, 4)

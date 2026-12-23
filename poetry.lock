@@ -1814,7 +1814,7 @@ develop = false
 type = "git"
 url = "https://github.com/osc508/python.git"
 reference = "HEAD"
-resolved_reference = "0d5fcd6f1c6af8e26914d08aea08d542f37451e0"
+resolved_reference = "8a2a9233042568be9a4f4d54ab3d5b8db0eaf159"
 
 [[package]]
 name = "packaging"
