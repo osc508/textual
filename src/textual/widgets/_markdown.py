@@ -6,11 +6,12 @@ import weakref
 from contextlib import suppress
 from functools import partial
 from pathlib import Path, PurePath
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Optional, Sequence
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
+from osc508 import Element, Role
 from rich.text import Text
 from typing_extensions import TypeAlias
 
@@ -376,6 +377,9 @@ class MarkdownHeader(MarkdownBlock):
     }
     """
 
+    def get_semantics(self) -> Element | None:
+        return Element("heading", label=self._content.plain, level=self.LEVEL)
+
 
 class MarkdownH1(MarkdownHeader):
     """An H1 Markdown header."""
@@ -518,6 +522,13 @@ class MarkdownBlockQuote(MarkdownBlock):
     """
 
 
+class MarkdownListRow(Horizontal):
+    """A bullet and the content of its list item."""
+
+    def get_semantics(self) -> Element | None:
+        return Element("listitem")
+
+
 class MarkdownList(MarkdownBlock):
     DEFAULT_CSS = """
 
@@ -530,6 +541,9 @@ class MarkdownList(MarkdownBlock):
         padding-top: 0;
     }
     """
+
+    def get_semantics(self) -> Element | None:
+        return Element("list")
 
 
 class MarkdownBulletList(MarkdownList):
@@ -557,7 +571,7 @@ class MarkdownBulletList(MarkdownList):
             if isinstance(block, MarkdownListItem):
                 bullet = MarkdownBullet()
                 bullet.symbol = block.bullet
-                yield Horizontal(bullet, Vertical(*block._blocks))
+                yield MarkdownListRow(bullet, Vertical(*block._blocks))
         self._blocks.clear()
 
 
@@ -598,7 +612,7 @@ class MarkdownOrderedList(MarkdownList):
             if isinstance(block, MarkdownListItem):
                 bullet = MarkdownBullet()
                 bullet.symbol = f"{number}{suffix}".rjust(symbol_size + 1)
-                yield Horizontal(bullet, Vertical(*block._blocks))
+                yield MarkdownListRow(bullet, Vertical(*block._blocks))
 
         self._blocks.clear()
 
@@ -712,6 +726,34 @@ class MarkdownTableContent(Widget):
         """Pass a link action on to the MarkdownTable parent."""
         if isinstance(self.parent, MarkdownTable):
             await self.parent.action_link(href)
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        return ()
+
+    def get_semantics(self) -> Element | None:
+        def describe_row(row: int, cells: list[Content]) -> Element:
+            role: Role = "columnheader" if row == 0 else "cell"
+            return Element(
+                "row",
+                key=str(row),
+                children=[
+                    Element(
+                        role, key=f"{row}:{col}", label=cell.plain, row=row, col=col
+                    )
+                    for col, cell in enumerate(cells)
+                ],
+            )
+
+        return Element(
+            "table",
+            rows=len(self.rows) + 1,
+            cols=len(self.headers),
+            children=[
+                describe_row(row, cells)
+                for row, cells in enumerate([self.headers, *self.rows])
+            ],
+        )
 
 
 class MarkdownTable(MarkdownBlock):
@@ -827,6 +869,9 @@ class MarkdownBullet(Widget):
 
     def render(self) -> Content:
         return Content(self.symbol)
+
+    def get_semantics(self) -> Element | None:
+        return None
 
 
 class MarkdownListItem(MarkdownBlock):
@@ -954,6 +999,13 @@ class MarkdownFence(MarkdownBlock):
 
     def compose(self) -> ComposeResult:
         yield Label(self._highlighted_code, id="code-content", expand=True)
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        return ()
+
+    def get_semantics(self) -> Element | None:
+        return Element("code", value=self.code.rstrip())
 
 
 NUMERALS = " ⅠⅡⅢⅣⅤⅥ"

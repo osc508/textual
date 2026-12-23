@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from osc508 import Element
+
 from textual.widgets import Static
 
 
@@ -22,3 +24,8 @@ class Tooltip(Static, inherit_css=False):
     }
     """
     DEFAULT_CLASSES = "-textual-system"
+
+    def get_semantics(self) -> Element | None:
+        from textual._semantic_tree import widget_text
+
+        return Element("tooltip", label=widget_text(self))

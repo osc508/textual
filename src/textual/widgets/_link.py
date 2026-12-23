@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from osc508 import Element
+
 from textual.binding import Binding
 from textual.reactive import reactive
 from textual.widgets import Static
@@ -69,3 +71,8 @@ class Link(Static, can_focus=True):
     def action_open_link(self) -> None:
         if self.url:
             self.app.open_url(self.url)
+
+    def get_semantics(self) -> Element | None:
+        return Element(
+            "link", label=self.semantic_label or self.text, actions=("click", "focus")
+        )

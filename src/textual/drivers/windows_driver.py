@@ -104,9 +104,11 @@ class WindowsDriver(Driver):
             loop, self._app, self.exit_event, self.process_message
         )
         self._event_thread.start()
+        self._start_semantics()
 
     def disable_input(self) -> None:
         """Disable further input."""
+        self._stop_semantics()
         try:
             if not self.exit_event.is_set():
                 self._disable_mouse_support()

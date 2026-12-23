@@ -4,6 +4,8 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.cells import cell_len
 from rich.console import ConsoleRenderable, RenderableType
 from typing_extensions import Literal, Self
@@ -556,3 +558,16 @@ class Button(Widget, can_focus=True):
             disabled=disabled,
             flat=flat,
         )
+
+    def get_semantics(self) -> Element | None:
+        return Element(
+            "button",
+            label=self.semantic_label or Content.from_text(self.label).plain.strip(),
+            actions=("click", "focus"),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if action.name == "click":
+            self.press()
+        else:
+            super().perform_semantic_action(action, item)

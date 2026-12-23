@@ -104,6 +104,27 @@ class TerminalSupportsSynchronizedOutput(Message):
 
 
 @rich.repr.auto
+class TerminalSequence(Message, bubble=False):
+    """A whole escape sequence from the terminal that Textual has no other message for.
+
+    Those are private CSI sequences, such as mode reports and device attributes, and
+    OSC 508 messages.
+    """
+
+    def __init__(self, sequence: str) -> None:
+        """Initialize message.
+
+        Args:
+            sequence: The sequence. OSC sequences end with BEL.
+        """
+        self.sequence = sequence
+        super().__init__()
+
+    def __rich_repr__(self) -> rich.repr.Result:
+        yield self.sequence
+
+
+@rich.repr.auto
 class InBandWindowResize(Message):
     """Reports if the in-band window resize protocol is supported.
 

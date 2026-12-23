@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Iterable, Sequence, cast
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.segment import Segment
 
 from textual import _widget_navigation, events
@@ -1037,3 +1039,64 @@ class OptionList(ScrollView, can_focus=True):
         option = self._options[highlighted]
         if highlighted is not None and not option.disabled:
             self.post_message(self.OptionSelected(self, option, highlighted))
+
+    @staticmethod
+    def _get_option_key(option: Option, index: int) -> str:
+        """The key of an option in the element that describes the list."""
+        return f"#{option.id}" if option.id is not None else str(index)
+
+    def get_semantics(self) -> Element | None:
+        from textual._semantic_tree import join_lines, visual_text
+
+        self._update_lines()
+        width, height = self.scrollable_content_region.size
+        top = self.scroll_offset.y
+        shown = dict.fromkeys(index for index, _ in self._lines[top : top + height])
+        highlighted = self.highlighted
+        if highlighted is not None:
+            # It may have been scrolled out of sight with the mouse.
+            shown[highlighted] = None
+        items = []
+        for index in sorted(shown):
+            option = self._options[index]
+            visual = self._get_visual(option)
+            items.append(
+                Element(
+                    "option",
+                    key=self._get_option_key(option, index),
+                    label=join_lines(visual_text(self, visual, width), ", ") or None,
+                    selected=self._is_option_selected(index),
+                    disabled=option.disabled,
+                    pos=index + 1,
+                    size=len(self._options),
+                    bounds=(
+                        0,
+                        self._index_to_line.get(index, 0) - top,
+                        width,
+                        self._heights.get(index, 1) - option._divider,
+                    ),
+                    actions=() if option.disabled else ("click", "focus"),
+                )
+            )
+        active = None
+        if highlighted is not None:
+            active = self._get_option_key(self._options[highlighted], highlighted)
+        return Element(
+            "listbox",
+            children=items,
+            active_descendant=active,
+            actions=("focus",) if self.allow_focus() else (),
+        )
+
+    def _is_option_selected(self, index: int) -> bool | None:
+        """Is an option selected, as far as assistive technology is concerned?"""
+        return True if index == self.highlighted else None
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        for index, option in enumerate(self._options):
+            if self._get_option_key(option, index) == item:
+                self.highlighted = index
+                if action.name == "click":
+                    self.action_select()
+                    return
+        super().perform_semantic_action(action, item)

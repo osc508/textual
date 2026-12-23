@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from osc508 import Element
 from rich.console import RenderableType
 
 from textual.binding import Binding, BindingType
@@ -283,3 +284,11 @@ class ToggleButton(Static, can_focus=True):
         """
         self.set_class(self.value, "-on")
         self.post_message(self.Changed(self, self.value))
+
+    def get_semantics(self) -> Element | None:
+        return Element(
+            "checkbox",
+            label=self.semantic_label or self.label.plain or None,
+            checked=self.value,
+            actions=("click", "focus") if self.allow_focus() else ("click",),
+        )

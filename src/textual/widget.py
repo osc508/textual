@@ -28,6 +28,8 @@ from typing import (
 )
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.console import (
     Console,
     ConsoleOptions,
@@ -351,6 +353,13 @@ class Widget(DOMNode):
     """The current hover style (style under the mouse cursor). Read only."""
     highlight_link_id: Reactive[str] = Reactive("")
     """The currently highlighted link id. Read only."""
+    semantic_label: str | None = None
+    """Names the widget for assistive technology, if nothing on screen does."""
+
+    semantic_popup: Widget | None = None
+    """For a field that keeps the focus while the user picks from a list, such as one with
+    suggestions: the widget that shows the list."""
+
     loading: Reactive[bool] = Reactive(False)
     """If set to `True` this widget will temporarily be replaced with a loading indicator."""
 
@@ -445,6 +454,9 @@ class Widget(DOMNode):
         Widget._sort_order += 1
         self.sort_order = Widget._sort_order
         self.highlight_style: Style | None = None
+        self.semantic_key = f"{type(self).__name__}-{self.sort_order}"
+        """Identifies the widget to assistive technology. It should stay the same if the widget is replaced
+        by another that stands for the same thing."""
 
         self._vertical_scrollbar: ScrollBar | None = None
         self._horizontal_scrollbar: ScrollBar | None = None
@@ -539,6 +551,132 @@ class Widget(DOMNode):
         """Time of last scroll."""
         self._extrema = Extrema()
         """Optional minimum and maximum values for width and height."""
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        """The widgets in this one that are described to assistive technology.
+
+        Override it to leave out those that [`get_semantics`][textual.widget.Widget.get_semantics]
+        already covers.
+        """
+        return self.displayed_children
+
+    def get_semantics(self) -> Element | None:
+        """Describe the widget to assistive technology, such as screen readers.
+
+        Override this in widgets that aren't text or containers. Textual fills in the label
+        (from [`semantic_label`][textual.widget.Widget.semantic_label], the border's title, a
+        [`Label`][textual.widgets.Label] right before the widget, or its tooltip), whether the
+        widget is disabled or loading, and where it is. It also adds the widget's children.
+
+        Items that aren't widgets, such as the options in a list, go in the element's `children`.
+        They need a `key` that is unique in the widget, and their `bounds` are relative to its
+        content area.
+
+        This is only called while something is reading the screen, for each frame.
+
+        Returns:
+            An element, or `None` if the widget itself means nothing. Its children are still
+                described.
+        """
+        from textual._semantic_tree import (
+            MAX_TEXT,
+            MAX_TEXT_LINES,
+            handles_click,
+            has_words,
+            join_lines,
+            renders_itself,
+        )
+
+        if self.displayed_children or not renders_itself(self):
+            title = self._border_title
+            if (
+                self.semantic_label
+                or (title is not None and has_words(title.plain))
+                or self.has_focus
+            ):
+                scrolls = self.allow_vertical_scroll
+                return Element(
+                    "group", actions=("scroll_up", "scroll_down") if scrolls else ()
+                )
+            return None
+
+        visual = self._render()
+        text = visual.plain.strip() if isinstance(visual, Content) else ""
+        height = self.scrollable_content_region.height
+        lines: list[Element] = []
+        if (
+            not isinstance(visual, Content)
+            or len(text) > MAX_TEXT
+            or text.count("\n") >= MAX_TEXT_LINES
+        ):
+            # Only the lines that can be seen, because there could be any number of them.
+            top = 0
+            if (
+                placed := self.screen._compositor.visible_widgets.get(self)
+            ) is not None:
+                region, clip = placed
+                content = region.shrink(self.gutter)
+                top = max(0, clip.y - content.y)
+                height = max(0, min(content.bottom, clip.bottom) - content.y - top)
+            for y in range(top, top + height):
+                line = self.render_line(y).text.strip()
+                if has_words(line):
+                    lines.append(
+                        Element(
+                            "text",
+                            key=f"line-{y}",
+                            label=line,
+                            bounds=(0, y, self.size.width, 1),
+                        )
+                    )
+            if len(lines) == 1:
+                text = lines[0].label or ""
+                lines = []
+
+        else:
+            text = join_lines(text)
+
+        clickable = handles_click(self)
+        if lines:
+            return Element("button" if clickable else "generic", children=lines)
+        if not has_words(text) and not self.semantic_label:
+            return Element("group") if self.allow_focus() else None
+        return Element(
+            "button" if clickable else "text",
+            label=self.semantic_label or text,
+            actions=(
+                *(("click",) if clickable else ()),
+                *(("focus",) if self.allow_focus() else ()),
+            ),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        """Do what assistive technology asked of the widget, or of an item in it.
+
+        Only the actions that [`get_semantics`][textual.widget.Widget.get_semantics] listed are
+        passed on.
+
+        Args:
+            action: The action.
+            item: The `key` of the item it is for, or `None` if it is for the widget itself.
+        """
+        if action.name == "focus":
+            self.focus()
+        elif action.name == "click":
+            region = self.region
+            click = events.Click(
+                self, 0, 0, 0, 0, 1, False, False, False, region.x, region.y
+            )
+            # Or else the app looks for what is under the mouse, and clicks that too.
+            click._set_forwarded()
+            self.post_message(click)
+        elif action.name == "scroll_into_view":
+            self.scroll_visible()
+        elif action.name == "scroll_up":
+            self.scroll_page_up()
+        elif action.name == "scroll_down":
+            self.scroll_page_down()
 
     @property
     def is_mounted(self) -> bool:

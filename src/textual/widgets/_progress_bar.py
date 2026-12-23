@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Optional, Type
+from typing import Optional, Sequence, Type
 
+from osc508 import Element
 from rich.style import Style
 
 from textual._types import UnusedParameter
@@ -382,4 +383,20 @@ class ProgressBar(Widget, can_focus=False):
 
         self._display_eta = (
             None if self.total is None else self._eta.get_eta(current_time)
+        )
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        return ()
+
+    def get_semantics(self) -> Element | None:
+        percentage = self.percentage
+        if percentage is None:
+            return Element("progressbar", busy=True)
+        return Element(
+            "progressbar",
+            value=f"{int(percentage * 100)}%",
+            num=self.progress,
+            min=0,
+            max=self.total,
         )

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 import rich.repr
+from osc508 import Element
 from rich.style import Style
 from rich.text import Text
 
@@ -90,6 +91,9 @@ class Underline(Widget):
         """Catch clicks, so that the underline can activate the tabs."""
         event.stop()
         self.post_message(self.Clicked(event.screen_offset))
+
+    def get_semantics(self) -> Element | None:
+        return None
 
 
 class Tab(Static):
@@ -208,6 +212,18 @@ class Tab(Static):
     def _watch_disabled(self, disabled: bool) -> None:
         """Notify the parent `Tabs` that a tab was enabled/disabled."""
         self.post_message(self.Disabled(self) if disabled else self.Enabled(self))
+
+    def get_semantics(self) -> Element | None:
+        tabs = self.query_ancestor(Tabs)
+        shown = [tab for tab in tabs.query(Tab) if tab.display]
+        return Element(
+            "tab",
+            label=self.label_text,
+            selected=tabs.active_tab is self,
+            pos=shown.index(self) + 1,
+            size=len(shown),
+            actions=("click",),
+        )
 
 
 class Tabs(Widget, can_focus=True):
@@ -872,3 +888,11 @@ class Tabs(Widget, can_focus=True):
             self._activate_tab(tab_to_show)
         self.call_after_refresh(self._highlight_active)
         return tab_to_show
+
+    def get_semantics(self) -> Element | None:
+        active = self.active_tab
+        return Element(
+            "tablist",
+            active_descendant=None if active is None else active.semantic_key,
+            actions=("focus",),
+        )

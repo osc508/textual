@@ -24,6 +24,18 @@ _re_terminal_mode_response = re.compile(
     "^" + re.escape("\x1b[") + r"\?(?P<mode_id>\d+);(?P<setting_parameter>\d)\$y"
 )
 
+_re_terminal_sequence_start = re.compile(r"\x1b\[\?[0-9]|\x1b\]508;")
+"""The start of a sequence that terminals send and keyboards don't."""
+
+_re_terminal_sequence = re.compile(r"\x1b\[\?[\x20-\x3f]*[\x40-\x7e]|\x1b\]508;.*\x07")
+"""The whole of such a sequence."""
+
+_TERMINAL_SEQUENCE_TIMEOUT = 1.0
+"""How long the rest of a sequence that a terminal has started can take, in seconds."""
+
+_MAX_TERMINAL_SEQUENCE = 6 * 16 * 1024 * 4 // 3 + 256
+"""The longest sequence worth waiting for: an OSC 508 action that sets the longest value there can be."""
+
 _re_cursor_position = re.compile(r"\x1b\[(?P<row>\d+);(?P<col>\d+)R")
 
 BRACKETED_PASTE_START: Final[str] = "\x1b[200~"
@@ -238,6 +250,19 @@ class XTermParser(Parser[Message]):
                     reissue_sequence_as_keys(sequence, process_alt=process_alt)
 
             while True:
+                if not bracketed_paste and _re_terminal_sequence_start.fullmatch(
+                    sequence
+                ):
+                    # Only a terminal sends these, so none of it is typed text,
+                    # whether or not the rest arrives.
+                    sequence = yield from self._read_terminal_sequence(sequence)
+                    if sequence == ESC:
+                        # Another sequence cut it short.
+                        continue
+                    if message := self._parse_terminal_sequence(sequence):
+                        on_token(message)
+                    break
+
                 try:
                     new_character = yield read1(constants.ESCAPE_DELAY)
                 except ParseTimeout:
@@ -308,31 +333,69 @@ class XTermParser(Parser[Message]):
                             on_token(mouse_event)
                         break
 
-                    # Or a mode report?
-                    # (i.e. the terminal saying it supports a mode we requested)
-                    mode_report_match = _re_terminal_mode_response.match(sequence)
-                    if mode_report_match is not None:
-                        mode_id = mode_report_match["mode_id"]
-                        setting_parameter = int(mode_report_match["setting_parameter"])
-                        if mode_id == "2026" and setting_parameter > 0:
-                            on_token(messages.TerminalSupportsSynchronizedOutput())
-                        elif (
-                            mode_id == "2048"
-                            and constants.SMOOTH_SCROLL
-                            and not IS_ITERM
-                        ):
-                            # TODO: iTerm is buggy in one or more of the protocols required here
-                            in_band_event = (
-                                messages.InBandWindowResize.from_setting_parameter(
-                                    setting_parameter
-                                )
-                            )
-                            on_token(in_band_event)
-                        break
-
         if self._debug_log_file is not None:
             self._debug_log_file.close()
             self._debug_log_file = None
+
+    def _read_terminal_sequence(
+        self, sequence: str
+    ) -> Generator[Read1 | Peek1, str, str]:
+        """Read the rest of a sequence that only a terminal sends.
+
+        Args:
+            sequence: The start of the sequence.
+
+        Returns:
+            The sequence, an escape that starts the next one, or an empty string if
+            the rest didn't arrive. An OSC sequence always ends with BEL.
+        """
+        characters = [sequence]
+        is_osc = sequence.startswith("\x1b]")
+        for _ in range(_MAX_TERMINAL_SEQUENCE):
+            try:
+                character = yield self.read1(_TERMINAL_SEQUENCE_TIMEOUT)
+                if character == "\x1b":
+                    if not is_osc:
+                        return character
+                    # The string terminator is two characters.
+                    if (yield self.peek1(_TERMINAL_SEQUENCE_TIMEOUT)) != "\\":
+                        return character
+                    yield self.read1()
+                    character = "\x07"
+            except (ParseTimeout, ParseEOF):
+                break
+            characters.append(character)
+            if character == "\x07" if is_osc else not " " <= character <= "?":
+                return "".join(characters)
+        return ""
+
+    def _parse_terminal_sequence(self, sequence: str) -> Message | None:
+        """Parse a sequence that only a terminal sends.
+
+        Args:
+            sequence: The whole sequence.
+
+        Returns:
+            A message, or `None` if the sequence is of no use.
+        """
+        if _re_terminal_sequence.fullmatch(sequence) is None:
+            return None
+        mode_report = _re_terminal_mode_response.fullmatch(sequence)
+        if mode_report is not None:
+            mode_id = mode_report["mode_id"]
+            setting_parameter = int(mode_report["setting_parameter"])
+            if mode_id == "2026":
+                if setting_parameter > 0:
+                    return messages.TerminalSupportsSynchronizedOutput()
+                return None
+            if mode_id == "2048":
+                if constants.SMOOTH_SCROLL and not IS_ITERM:
+                    # TODO: iTerm is buggy in one or more of the protocols required here
+                    return messages.InBandWindowResize.from_setting_parameter(
+                        setting_parameter
+                    )
+                return None
+        return messages.TerminalSequence(sequence)
 
     @classmethod
     def _parse_colon_codepoints(cls, text_str: str) -> list[str | None]:

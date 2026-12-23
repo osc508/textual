@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import ClassVar, Iterable, Optional
 
+from osc508 import Element
 from typing_extensions import TypeGuard
 
 from textual._loop import loop_from_index
@@ -394,3 +395,11 @@ class ListView(VerticalScroll, can_focus=True, can_focus_children=False):
     def __len__(self) -> int:
         """Compute the length (in number of items) of the list view."""
         return len(self._nodes)
+
+    def get_semantics(self) -> Element | None:
+        item = self.highlighted_child
+        return Element(
+            "listbox",
+            active_descendant=None if item is None else item.semantic_key,
+            actions=("focus",),
+        )

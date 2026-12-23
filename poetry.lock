@@ -1801,6 +1801,22 @@ files = [
 ]
 
 [[package]]
+name = "osc508"
+version = "0.1.0"
+description = "OSC 508 for Python. Make terminal programs accessible."
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = []
+develop = false
+
+[package.source]
+type = "git"
+url = "https://github.com/osc508/python.git"
+reference = "HEAD"
+resolved_reference = "0d5fcd6f1c6af8e26914d08aea08d542f37451e0"
+
+[[package]]
 name = "packaging"
 version = "25.0"
 description = "Core utilities for Python packages"
@@ -3185,4 +3201,4 @@ syntax = ["tree-sitter", "tree-sitter-bash", "tree-sitter-css", "tree-sitter-go"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.9"
-content-hash = "8d7791bf20b1bd6b3179a05e38521910d945367e6b61fe1ff84b51c5d251035e"
+content-hash = "c29b36d3d5e77d8fe6f1ca9dc64407a158b3325a0e72a418023734491469e265"

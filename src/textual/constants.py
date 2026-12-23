@@ -116,6 +116,9 @@ DRIVER: Final[str | None] = get_environ("TEXTUAL_DRIVER", None)
 DISABLE_KITTY_KEY: Final[bool] = _get_environ_bool("TEXTUAL_DISABLE_KITTY_KEY")
 """Disable kitty key protocol."""
 
+SEMANTICS: Final[bool] = _get_environ_int("TEXTUAL_SEMANTICS", 1) == 1
+"""Tell the terminal what is on screen, for assistive technology? Set `TEXTUAL_SEMANTICS=0` not to."""
+
 FILTERS: Final[str] = get_environ("TEXTUAL_FILTERS", "")
 """A list of filters to apply to renderables."""
 

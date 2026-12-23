@@ -4,6 +4,9 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Iterable, NamedTuple
 
+from osc508 import Action as SemanticAction
+from osc508 import Element
+from osc508 import Selection as SemanticSelection
 from rich.cells import cell_len, get_character_cell_size
 from rich.console import RenderableType
 from rich.highlighter import Highlighter
@@ -11,6 +14,7 @@ from rich.text import Text
 from typing_extensions import Literal
 
 from textual import events
+from textual._semantic_tree import content_text
 from textual.actions import SkipAction
 from textual.expand_tabs import expand_tabs_inline
 from textual.screen import Screen
@@ -1131,3 +1135,22 @@ class Input(ScrollView):
         clipboard = self.app.clipboard
         start, end = self.selection
         self.replace(clipboard, start, end)
+
+    def get_semantics(self) -> Element | None:
+        return Element(
+            "textbox",
+            value=self.value,
+            placeholder=content_text(self, self.placeholder) or None,
+            selection=SemanticSelection(*self.selection),
+            protected=self.password,
+            invalid=not self.is_valid,
+            actions=("focus", "set_value", "set_selection"),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if action.name == "set_value" and action.value is not None:
+            self.replace(action.value, 0, len(self.value))
+        elif action.name == "set_selection" and action.selection is not None:
+            self.selection = Selection(*action.selection)
+        else:
+            super().perform_semantic_action(action, item)
