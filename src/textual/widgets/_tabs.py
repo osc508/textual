@@ -218,7 +218,7 @@ class Tab(Static):
         shown = [tab for tab in tabs.query(Tab) if tab.display]
         return Element(
             "tab",
-            label=self.label_text,
+            label=self.semantic_label or self.label_text,
             selected=tabs.active_tab is self,
             pos=shown.index(self) + 1,
             size=len(shown),
