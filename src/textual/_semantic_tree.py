@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, cast
 
 import rich.repr
-from osc508 import Action, Element
+from osc508 import Action, Bounds, Element
 from osc508 import Region as InlineRegion
 from osc508 import Tree
 
@@ -322,7 +322,7 @@ class SemanticTreeBuilder:
             area = region.intersection(clip)
             content = region.shrink(widget.gutter)
             if area:
-                element.bounds = area
+                element.bounds = Bounds(*area)
         keys: dict[str, str] = {}
 
         def place_items(items: Iterable[Element]) -> None:
@@ -334,7 +334,7 @@ class SemanticTreeBuilder:
                 if item.bounds is not None:
                     bounds = Region(*item.bounds).translate(content.offset)
                     bounds = bounds.intersection(content).intersection(area)
-                    item.bounds = bounds or None
+                    item.bounds = Bounds(*bounds) if bounds else None
                 if widget.is_disabled:
                     item.disabled = True
                     item.actions = ()
