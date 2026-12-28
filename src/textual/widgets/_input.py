@@ -1142,7 +1142,7 @@ class Input(ScrollView):
             value=self.value,
             placeholder=content_text(self, self.placeholder) or None,
             selection=SemanticSelection(*self.selection),
-            protected=self.password,
+            secret=self.password,
             invalid=not self.is_valid,
             actions=("focus", "set_value", "set_selection"),
         )

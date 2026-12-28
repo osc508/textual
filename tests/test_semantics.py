@@ -186,7 +186,7 @@ async def test_input():
     class InputApp(SemanticApp):
         def compose(self) -> ComposeResult:
             yield Input("Ada")
-            yield Input("secret", password=True)
+            yield Input("hunter2", password=True)
 
     app = InputApp()
     async with app.run_test() as pilot:
@@ -197,7 +197,7 @@ async def test_input():
         await pilot.pause()
         field = app.find("textbox")
         assert (field.value, field.selection) == ("Grace", (1, 2))
-        assert "secret" not in osc508.format(app.tree)
+        assert "hunter2" not in osc508.format(app.tree)
 
 
 async def test_text_area_describes_the_lines_on_screen():
