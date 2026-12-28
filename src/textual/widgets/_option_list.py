@@ -10,6 +10,7 @@ from rich.segment import Segment
 
 from textual import _widget_navigation, events
 from textual._loop import loop_last
+from textual._semantic_keys import SemanticKeys
 from textual.binding import Binding, BindingType
 from textual.cache import LRUCache
 from textual.css.styles import RulesMap
@@ -286,6 +287,8 @@ class OptionList(ScrollView, can_focus=True):
         """Maps an Options's ID on to the option itself."""
         self._option_to_index: dict[Option, int] = {}
         """Maps an Option to its index in self._options."""
+        self._semantic_keys: SemanticKeys[Option] = SemanticKeys()
+        """Keys of the options without an ID, for assistive technology."""
 
         self._option_render_cache: LRUCache[tuple[Option, Style, Spacing], list[Strip]]
         self._option_render_cache = LRUCache(maxsize=1024 * 2)
@@ -336,6 +339,7 @@ class OptionList(ScrollView, can_focus=True):
         self._option_render_cache.clear()
         self._id_to_option.clear()
         self._option_to_index.clear()
+        self._semantic_keys.clear()
         self.highlighted = None
         self.refresh()
         self.scroll_y = 0
@@ -356,6 +360,7 @@ class OptionList(ScrollView, can_focus=True):
         self._option_render_cache.clear()
         self._id_to_option.clear()
         self._option_to_index.clear()
+        self._semantic_keys.clear()
         self.highlighted = None
         self.scroll_y = 0
         self.add_options(options)
@@ -585,6 +590,7 @@ class OptionList(ScrollView, can_focus=True):
         if option._id is not None:
             del self._id_to_option[option._id]
         del self._option_to_index[option]
+        self._semantic_keys.remove(option)
         self.highlighted = self.highlighted
         self._clear_caches()
         return self
@@ -1040,10 +1046,15 @@ class OptionList(ScrollView, can_focus=True):
         if highlighted is not None and not option.disabled:
             self.post_message(self.OptionSelected(self, option, highlighted))
 
-    @staticmethod
-    def _get_option_key(option: Option, index: int) -> str:
+    def _get_option_key(self, option: Option) -> str:
         """The key of an option in the element that describes the list."""
-        return f"#{option.id}" if option.id is not None else str(index)
+        from textual._semantic_tree import visual_text
+
+        if option.id is not None:
+            return f"#{option.id}"
+        return self._semantic_keys.get(
+            option, lambda: visual_text(self, self._get_visual(option))
+        )
 
     def get_semantics(self) -> Element | None:
         from textual._semantic_tree import join_lines, visual_text
@@ -1063,7 +1074,7 @@ class OptionList(ScrollView, can_focus=True):
             items.append(
                 Element(
                     "option",
-                    key=self._get_option_key(option, index),
+                    key=self._get_option_key(option),
                     label=join_lines(visual_text(self, visual, width), ", ") or None,
                     selected=self._is_option_selected(index),
                     disabled=option.disabled,
@@ -1080,7 +1091,7 @@ class OptionList(ScrollView, can_focus=True):
             )
         active = None
         if highlighted is not None:
-            active = self._get_option_key(self._options[highlighted], highlighted)
+            active = self._get_option_key(self._options[highlighted])
         return Element(
             "listbox",
             children=items,
@@ -1093,9 +1104,14 @@ class OptionList(ScrollView, can_focus=True):
         return True if index == self.highlighted else None
 
     def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
-        for index, option in enumerate(self._options):
-            if self._get_option_key(option, index) == item:
-                self.highlighted = index
+        if item is not None:
+            option = (
+                self._id_to_option.get(item[1:])
+                if item.startswith("#")
+                else self._semantic_keys.find(item)
+            )
+            if option is not None:
+                self.highlighted = self._option_to_index[option]
                 if action.name == "click":
                     self.action_select()
                     return

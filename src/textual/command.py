@@ -1079,11 +1079,6 @@ class CommandPalette(SystemModalScreen[None]):
         ):
             command_list.remove_option(self._NO_MATCHES)
 
-        # Each command will receive a sequential ID. This is going to be
-        # used to find commands back again when we update the visible list
-        # and want to settle the selection back on the command it was on.
-        command_id = 0
-
         # We're going to be checking in on the worker as we loop around, so
         # grab a reference to that.
         worker = get_current_worker()
@@ -1135,7 +1130,7 @@ class CommandPalette(SystemModalScreen[None]):
 
             prompt = Content("\n").join(build_prompt())
 
-            gathered_commands.append(Command(prompt, hit, id=str(command_id)))
+            gathered_commands.append(Command(prompt, hit))
 
             if worker.is_cancelled:
                 break
@@ -1147,8 +1142,6 @@ class CommandPalette(SystemModalScreen[None]):
                 )
                 clear_current = False
                 last_update = now
-
-            command_id += 1
 
             # Finally, get the available command from the incoming queue;
             # note that we send the worker cancelled status down into the

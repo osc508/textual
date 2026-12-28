@@ -28,6 +28,7 @@ from typing_extensions import Literal, Self, TypeAlias
 
 from textual import events
 from textual._segment_tools import line_crop
+from textual._semantic_keys import SemanticKeys
 from textual._two_way_dict import TwoWayDict
 from textual._types import SegmentLines
 from textual.binding import Binding, BindingType
@@ -750,6 +751,8 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
         # can move around without requiring us to modify the underlying data.
         self._row_locations: TwoWayDict[RowKey, int] = TwoWayDict({})
         """Maps row keys to row indices which represent row order."""
+        self._semantic_keys: SemanticKeys[RowKey] = SemanticKeys()
+        """Keys of the rows that were added without one, for assistive technology."""
         self._column_locations: TwoWayDict[ColumnKey, int] = TwoWayDict({})
         """Maps column keys to column indices which represent column order."""
 
@@ -1595,6 +1598,7 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
         self._data.clear()
         self.rows.clear()
         self._row_locations = TwoWayDict({})
+        self._semantic_keys.clear()
         if columns:
             self.columns.clear()
             self._column_locations = TwoWayDict({})
@@ -1824,6 +1828,8 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
 
         del self.rows[row_key]
         del self._data[row_key]
+        if isinstance(row_key, RowKey):
+            self._semantic_keys.remove(row_key)
 
         self.cursor_coordinate = self.cursor_coordinate
         self.hover_coordinate = self.hover_coordinate
@@ -2867,8 +2873,25 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
 
     def _get_row_semantic_key(self, row_index: int) -> str:
         """The key of a row in the element that describes the table."""
-        value = self.ordered_rows[row_index].key.value
-        return str(row_index) if value is None else f"#{value}"
+        from textual._semantic_tree import content_text
+
+        row_key = self.ordered_rows[row_index].key
+        if row_key.value is not None:
+            return f"#{row_key.value}"
+        return self._semantic_keys.get(
+            row_key,
+            lambda: "\0".join(
+                content_text(self, cell) if cell else ""
+                for cell in self._get_row_renderables(row_index).cells
+            ),
+        )
+
+    def _find_semantic_row(self, key: str) -> int | None:
+        """The index of the row that has a key from `_get_row_semantic_key`."""
+        row_key = (
+            RowKey(key[1:]) if key.startswith("#") else self._semantic_keys.find(key)
+        )
+        return None if row_key is None else self._row_locations.get(row_key)
 
     def get_semantics(self) -> Element | None:
         from textual._semantic_tree import content_text
@@ -3018,17 +3041,18 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
                     )
                 )
             return
-        for row_index in range(self.row_count):
-            row_key = self._get_row_semantic_key(row_index)
-            if item == row_key:
-                column_index = self.cursor_coordinate.column
-            elif item.startswith(f"{row_key}:") and item[len(row_key) + 1 :].isdigit():
-                column_index = int(item[len(row_key) + 1 :])
-            else:
-                continue
-            self.move_cursor(row=row_index, column=column_index)
-            if action.name == "click":
-                self.action_select_cursor()
-            else:
-                self.focus()
-            return
+        column_index = self.cursor_coordinate.column
+        row_index = self._find_semantic_row(item)
+        if row_index is None:
+            row, _, column_number = item.rpartition(":")
+            if not column_number.isdigit():
+                return
+            column_index = int(column_number)
+            row_index = self._find_semantic_row(row)
+            if row_index is None:
+                return
+        self.move_cursor(row=row_index, column=column_index)
+        if action.name == "click":
+            self.action_select_cursor()
+        else:
+            self.focus()

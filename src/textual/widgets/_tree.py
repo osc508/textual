@@ -15,6 +15,7 @@ from textual import events, on
 from textual._immutable_sequence_view import ImmutableSequenceView
 from textual._loop import loop_last
 from textual._segment_tools import line_pad
+from textual._semantic_keys import SemanticKeys
 from textual.binding import Binding, BindingType
 from textual.cache import LRUCache
 from textual.geometry import Region, Size, clamp
@@ -492,6 +493,7 @@ class TreeNode(Generic[TreeDataType]):
         assert self._parent is not None
         del self._parent._children[self._parent._children.index(self)]
         del self._tree._tree_nodes[self.id]
+        self._tree._semantic_keys.remove(self)
 
     def remove(self) -> None:
         """Remove this node from the tree.
@@ -782,6 +784,11 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
         self._updates = 0
         self._tree_nodes: dict[NodeID, TreeNode[TreeDataType]] = {}
         self._current_id = 0
+        self._semantic_keys: SemanticKeys[TreeNode[TreeDataType]] = SemanticKeys()
+        """Keys of the nodes for assistive technology.
+
+        IDs won't do, because `clear` starts them from 0 again.
+        """
         self.root = self._add_node(None, text_label, data)
         """The root node of the tree."""
         self._line_cache: LRUCache[LineCacheKey, Strip] = LRUCache(1024)
@@ -930,6 +937,7 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
             The `Tree` instance.
         """
         self._clear_line_cache()
+        self._semantic_keys.clear()
         self._current_id = 0
         root_label = self.root._label
         root_data = self.root.data
@@ -1617,6 +1625,12 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
         label = node._label
         return label.plain if isinstance(label, Text) else str(label)
 
+    def _get_node_key(self, path: list[TreeNode[TreeDataType]]) -> str:
+        """The key of the last node of a path in the element that describes the tree."""
+        return self._semantic_keys.get(
+            path[-1], lambda: "\0".join(map(self.get_node_text, path))
+        )
+
     def get_semantics(self) -> Element | None:
         width, height = self.scrollable_content_region.size
         top = self.scroll_offset.y
@@ -1633,14 +1647,14 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
             node = path[-1]
             siblings = [node] if node.parent is None else node.parent.children
             if line == cursor:
-                active = str(node.id)
+                active = self._get_node_key(path)
             actions: list[ActionName] = ["click", "focus"]
             if node.allow_expand:
                 actions.append("collapse" if node.is_expanded else "expand")
             items.append(
                 Element(
                     "treeitem",
-                    key=str(node.id),
+                    key=self._get_node_key(path),
                     label=self.get_node_text(node) or None,
                     selected=True if line == cursor else None,
                     expanded=node.is_expanded if node.allow_expand else None,
@@ -1657,9 +1671,8 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
 
     def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
         if item is not None:
-            try:
-                node = self.get_node_by_id(NodeID(int(item)))
-            except UnknownNodeID:
+            node = self._semantic_keys.find(item)
+            if node is None:
                 return
             if action.name in ("expand", "collapse"):
                 if node.is_expanded != (action.name == "expand"):

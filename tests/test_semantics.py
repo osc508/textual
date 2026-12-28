@@ -255,6 +255,37 @@ async def test_option_list():
         assert options.highlighted == 0
 
 
+async def test_option_keys_follow_the_options():
+    def key(label: str) -> str:
+        return app.find("option", label).key
+
+    options = OptionList("Apple", "Apricot", "Same", "Same")
+    app = SemanticApp(options)
+    async with app.run_test() as pilot:
+        apple, apricot = key("Apple"), key("Apricot")
+        same = [item.key for item in app.find("listbox").children[2:]]
+        assert len({apple, apricot, *same}) == 4
+
+        # Another option in the same place, as when a list is filtered.
+        options.set_options(["Apricot"])
+        await pilot.pause()
+        assert key("Apricot") == apricot
+
+        # The same option again, in another place.
+        options.set_options(["Avocado", "Apple"])
+        await pilot.pause()
+        assert key("Avocado") not in (apple, apricot)
+        assert key("Apple") == apple
+
+        # An option that changes is still the same one.
+        options.replace_option_prompt_at_index(1, "Apple pie")
+        await pilot.pause()
+        assert key("Apple pie") == apple
+        await app.act(app.find("option", "Apple pie"), "focus")
+        await pilot.pause()
+        assert options.highlighted == 1
+
+
 async def test_selection_list():
     app = SemanticApp(SelectionList(("a", 0), ("b", 1, True)))
     async with app.run_test() as pilot:
@@ -317,6 +348,62 @@ async def test_tree():
         await app.act(app.find("treeitem", "Folder"), "expand")
         await pilot.pause()
         assert app.find("treeitem", "File").level == 3
+
+
+async def test_tree_keys_follow_the_nodes():
+    tree: Tree[None] = Tree("Root")
+    tree.root.expand()
+    tree.root.add_leaf("One")
+    app = SemanticApp(tree)
+    async with app.run_test() as pilot:
+        await pilot.press("down")
+        one = app.find("treeitem", "One").key
+        tree.clear()
+        tree.root.add_leaf("Other")
+        await pilot.pause()
+        assert app.find("treeitem", "Other").key != one
+        tree.clear()
+        tree.root.add_leaf("Other")
+        tree.root.add_leaf("One")
+        await pilot.pause()
+        assert app.find("treeitem", "One").key == one
+        await app.act(app.find("treeitem", "One"), "focus")
+        await pilot.pause()
+        assert tree.cursor_line == 2
+
+
+@pytest.mark.parametrize("cursor_type", ["cell", "row"])
+async def test_data_table_keys_follow_the_rows(cursor_type):
+    def active() -> str | None:
+        return app.find("grid").active_descendant
+
+    table: DataTable[str] = DataTable(cursor_type=cursor_type)
+    app = SemanticApp(table)
+    async with app.run_test() as pilot:
+        table.add_column("Name", key="name")
+        table.add_rows([["Pear"], ["Fig"], ["Kiwi"]])
+        await pilot.pause()
+        pear = active()
+        table.remove_row(table.ordered_rows[0].key)
+        await pilot.pause()
+        fig = active()
+        assert fig != pear
+        table.sort("name", reverse=True)
+        await pilot.pause()
+        assert active() not in (pear, fig)
+        table.move_cursor(row=1)
+        await pilot.pause()
+        assert active() == fig
+
+        # The same rows again are still the same.
+        table.clear()
+        table.add_rows([["Kiwi"], ["Fig"]])
+        table.move_cursor(row=1)
+        await pilot.pause()
+        assert active() == fig
+        await app.act(app.find("gridcell", "Kiwi"), "focus")
+        await pilot.pause()
+        assert table.cursor_row == 0
 
 
 @pytest.mark.parametrize("cursor_type", ["cell", "row"])
@@ -429,7 +516,12 @@ async def test_command_palette_keeps_the_focus_in_its_field():
         assert app.tree.focus == field.key
         assert field.expanded
         assert field.controls == [app.find("listbox").key]
-        assert field.active_descendant == app.find("listbox").children[0].key
+        first = app.find("listbox").children[0].key
+        assert field.active_descendant == first
+        # Another command in the same place is another option.
+        await pilot.press("q")
+        await pilot.pause(0.5)
+        assert app.find("combobox").active_descendant not in (None, first)
 
 
 async def test_notifications():
