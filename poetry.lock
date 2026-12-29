@@ -1802,7 +1802,7 @@ files = [
 
 [[package]]
 name = "osc508"
-version = "0.1.0"
+version = "0.2.0"
 description = "OSC 508 for Python. Make terminal programs accessible."
 optional = false
 python-versions = ">=3.9"
@@ -1814,7 +1814,7 @@ develop = false
 type = "git"
 url = "https://github.com/osc508/python.git"
 reference = "HEAD"
-resolved_reference = "41fd4b501521d889ff84db4f33882715b5187e4b"
+resolved_reference = "cae9f9bf49ac466f715f47f092dfdbbdc74b6c95"
 
 [[package]]
 name = "packaging"
