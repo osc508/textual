@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Sequence
+
+from osc508 import Element
+
 from textual import events, on
 from textual.message import Message
 from textual.reactive import reactive
@@ -37,3 +41,20 @@ class ListItem(Widget, can_focus=False):
     def on_enter_or_leave(self, event: events.Enter | events.Leave) -> None:
         event.stop()
         self.set_class(self.is_mouse_over, "-hovered")
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        return ()
+
+    def get_semantics(self) -> Element | None:
+        from textual._semantic_tree import widget_text
+
+        siblings = self.parent.children if self.parent is not None else [self]
+        return Element(
+            "option",
+            label=self.semantic_label or widget_text(self) or None,
+            selected=self.highlighted or None,
+            pos=siblings.index(self) + 1,
+            size=len(siblings),
+            actions=("click",),
+        )

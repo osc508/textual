@@ -8,12 +8,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Iterable, Optional, Sequence, Tuple
 
+from osc508 import Action as SemanticAction
+from osc508 import Element
+from osc508 import Selection as SemanticSelection
 from rich.console import RenderableType
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
 from typing_extensions import Literal
 
+from textual._semantic_tree import content_text
 from textual._text_area_theme import TextAreaTheme
 from textual._tree_sitter import TREE_SITTER, get_language
 from textual.actions import SkipAction
@@ -2756,6 +2760,69 @@ TextArea {
             to_location = (cursor_row, current_row_length)
 
         self._delete_via_keyboard(end, to_location)
+
+    def _get_visible_document_lines(self) -> tuple[int, int]:
+        """The first line of the document that can be seen, and the one after the last."""
+        lines = self.wrapped_document._offset_to_line_info
+        if not lines:
+            return 0, self.document.line_count
+        top = clamp(self.scroll_offset.y, 0, len(lines) - 1)
+        height = max(1, self.scrollable_content_region.height)
+        bottom = min(top + height, len(lines)) - 1
+        return lines[top][0], lines[bottom][0] + 1
+
+    def get_semantics(self) -> Element | None:
+        first, end = self._get_visible_document_lines()
+        lines = [self.document.get_line(index) for index in range(first, end)]
+
+        def get_offset(location: Location) -> int:
+            row, column = location
+            if row < first:
+                return 0
+            if row >= end:
+                return sum(map(len, lines)) + len(lines) - 1
+            before = lines[: row - first]
+            return sum(map(len, before)) + len(before) + column
+
+        line_count = self.document.line_count
+        return Element(
+            "textbox",
+            value="\n".join(lines),
+            placeholder=content_text(self, self.placeholder) or None,
+            description=(
+                f"Lines {first + 1} to {end} of {line_count}"
+                if end - first < line_count
+                else None
+            ),
+            selection=SemanticSelection(*map(get_offset, self.selection)),
+            multiline=True,
+            readonly=self.read_only,
+            actions=(
+                ("focus", "set_selection")
+                if self.read_only
+                else ("focus", "set_value", "set_selection")
+            ),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        first, end = self._get_visible_document_lines()
+        if action.name == "set_value" and action.value is not None:
+            # The value is only the lines that can be seen.
+            last = self.document.get_line(end - 1)
+            self.replace(action.value, (first, 0), (end - 1, len(last)))
+        elif action.name == "set_selection" and action.selection is not None:
+
+            def get_location(offset: int) -> Location:
+                for row in range(first, end):
+                    length = len(self.document.get_line(row))
+                    if offset <= length:
+                        return row, offset
+                    offset -= length + 1
+                return end - 1, len(self.document.get_line(end - 1))
+
+            self.selection = Selection(*map(get_location, action.selection))
+        else:
+            super().perform_semantic_action(action, item)
 
 
 @lru_cache(maxsize=128)

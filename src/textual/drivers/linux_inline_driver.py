@@ -242,6 +242,7 @@ class LinuxInlineDriver(Driver):
         self._key_thread.start()
         self._request_terminal_sync_mode_support()
         self._enable_bracketed_paste()
+        self._start_semantics()
 
     def _request_terminal_sync_mode_support(self) -> None:
         """Writes an escape sequence to query the terminal support for the sync protocol."""
@@ -285,6 +286,7 @@ class LinuxInlineDriver(Driver):
 
     def disable_input(self) -> None:
         """Disable further input."""
+        self._stop_semantics()
         try:
             if not self.exit_event.is_set():
                 signal.signal(signal.SIGWINCH, signal.SIG_DFL)

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, Hashable, Iterable, TypeVar
+from typing import TYPE_CHECKING, Generic, Hashable, Iterable, Sequence, TypeVar
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.console import RenderableType
 from rich.text import Text
 
 from textual import events, on
+from textual._semantic_tree import content_text
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
     from typing_extensions import TypeAlias
 
     from textual.app import ComposeResult
+    from textual.widget import Widget
 
 
 class NonSelectableStatic(Static):
@@ -177,6 +181,14 @@ class SelectOverlay(OptionList):
     ) -> None:
         """Stop option list highlighted messages leaking."""
         event.stop()
+
+    def get_semantics(self) -> Element | None:
+        from textual._semantic_tree import get_label
+
+        element = super().get_semantics()
+        if element is not None and isinstance(self.parent, Select):
+            element.label = get_label(self.parent)
+        return element
 
 
 class SelectCurrent(Horizontal):
@@ -717,3 +729,31 @@ class Select(Generic[SelectType], Vertical, can_focus=True):
             select_current.update(self.NULL)
         option_list = self.query_one(SelectOverlay)
         option_list.replace_option_prompt_at_index(0, Text(prompt, style="dim"))
+
+    @property
+    def semantic_children(self) -> Sequence[Widget]:
+        return self.query_children(SelectOverlay).nodes if self.expanded else ()
+
+    def get_semantics(self) -> Element | None:
+        value = self.prompt
+        if not self.is_blank():
+            for prompt, option_value in self._options:
+                if option_value == self.value:
+                    value = content_text(self, prompt)
+                    break
+        return Element(
+            "combobox",
+            value=value,
+            readonly=True,
+            expanded=self.expanded,
+            actions=("click", "focus", "collapse" if self.expanded else "expand"),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if action.name == "focus":
+            self.focus()
+        elif self.expanded:
+            self.focus()
+            self.expanded = False
+        else:
+            self.action_show_overlay()

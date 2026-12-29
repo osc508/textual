@@ -24,6 +24,7 @@ nav:
       - "guide/workers.md"
       - "guide/command_palette.md"
       - "guide/testing.md"
+      - "guide/accessibility.md"
   - "widget_gallery.md"
   - Reference:
       - "reference/index.md"
@@ -224,6 +225,7 @@ nav:
       - "api/screen.md"
       - "api/scrollbar.md"
       - "api/scroll_view.md"
+      - "api/semantics.md"
       - "api/signal.md"
       - "api/strip.md"
       - "api/suggester.md"

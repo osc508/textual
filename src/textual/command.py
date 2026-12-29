@@ -720,6 +720,7 @@ class CommandPalette(SystemModalScreen[None]):
         )
         self.add_class("--textual-command-palette")
 
+        self.semantic_label = "Command palette"
         self._selected_command: DiscoveryHit | Hit | None = None
         """The command that was selected by the user."""
         self._busy_timer: Timer | None = None
@@ -794,11 +795,15 @@ class CommandPalette(SystemModalScreen[None]):
         with Vertical(id="--container"):
             with Horizontal(id="--input"):
                 yield SearchIcon()
-                yield CommandInput(placeholder=self._placeholder, select_on_focus=False)
+                command_input = CommandInput(
+                    placeholder=self._placeholder, select_on_focus=False
+                )
+                yield command_input
                 if not self.run_on_select:
                     yield Button("\u25b6")
             with Vertical(id="--results"):
-                yield CommandList()
+                command_input.semantic_popup = command_list = CommandList()
+                yield command_list
                 yield LoadingIndicator()
 
     def _on_click(self, event: Click) -> None:  # type: ignore[override]
@@ -1074,11 +1079,6 @@ class CommandPalette(SystemModalScreen[None]):
         ):
             command_list.remove_option(self._NO_MATCHES)
 
-        # Each command will receive a sequential ID. This is going to be
-        # used to find commands back again when we update the visible list
-        # and want to settle the selection back on the command it was on.
-        command_id = 0
-
         # We're going to be checking in on the worker as we loop around, so
         # grab a reference to that.
         worker = get_current_worker()
@@ -1130,7 +1130,7 @@ class CommandPalette(SystemModalScreen[None]):
 
             prompt = Content("\n").join(build_prompt())
 
-            gathered_commands.append(Command(prompt, hit, id=str(command_id)))
+            gathered_commands.append(Command(prompt, hit))
 
             if worker.is_cancelled:
                 break
@@ -1142,8 +1142,6 @@ class CommandPalette(SystemModalScreen[None]):
                 )
                 clear_current = False
                 last_update = now
-
-            command_id += 1
 
             # Finally, get the available command from the incoming queue;
             # note that we send the worker cancelled status down into the

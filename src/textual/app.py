@@ -16,6 +16,7 @@ import os
 import signal
 import sys
 import threading
+import traceback
 import uuid
 import warnings
 from asyncio import AbstractEventLoop, Task, create_task
@@ -87,6 +88,7 @@ from textual._path import (
     _css_path_type_as_list,
     _make_path_object_relative,
 )
+from textual._semantic_tree import SemanticsAction, SemanticsWanted, SemanticTreeBuilder
 from textual._types import AnimationLevel
 from textual._wait import wait_for_idle
 from textual.actions import ActionParseResult, SkipAction
@@ -134,6 +136,7 @@ from textual.worker import NoActiveWorker, get_current_worker
 from textual.worker_manager import WorkerManager
 
 if TYPE_CHECKING:
+    from osc508 import Priority
     from textual_dev.client import DevtoolsClient
     from typing_extensions import Coroutine, Literal, Self, TypeAlias
 
@@ -841,6 +844,7 @@ class App(Generic[ReturnType], DOMNode):
         See [`textual.constants.TEXTUAL_ANIMATIONS`][textual.constants.TEXTUAL_ANIMATIONS].
         """
 
+        self._semantic_tree_builder = SemanticTreeBuilder(self)
         self._last_focused_on_app_blur: Widget | None = None
         """The widget that had focus when the last `AppBlur` happened.
 
@@ -3881,6 +3885,8 @@ class App(Generic[ReturnType], DOMNode):
                                 write(chunk)
                         else:
                             self._driver.write(terminal_sequence)
+                        # In the same update, so that the terminal shows both at once.
+                        self._publish_semantics()
                 finally:
                     self._end_update()
 
@@ -3888,6 +3894,55 @@ class App(Generic[ReturnType], DOMNode):
 
         finally:
             self.post_display_hook()
+
+    def _publish_semantics(self) -> None:
+        """Tell the terminal what is on screen, if assistive technology wants to know."""
+        client = None if self._driver is None else self._driver.semantics
+        if client is None or not client.wanted or not self._running:
+            return
+        try:
+            if not self.screen._compositor.visible_widgets:
+                # A new screen that has no layout yet. It will be described with its first frame.
+                return
+            tree = self._semantic_tree_builder.build(self.screen)
+        except ScreenStackError:
+            return
+        except Exception:
+            # What is on screen is still right, so this isn't worth crashing for.
+            self.log.error(f"Unable to describe the screen\n{traceback.format_exc()}")
+            return
+        if error := client.publish(tree):
+            self.log.error(error)
+
+    @on(SemanticsWanted)
+    def _on_semantics_wanted(self) -> None:
+        self._publish_semantics()
+
+    @on(SemanticsAction)
+    def _on_semantics_action(self, message: SemanticsAction) -> None:
+        """Do what assistive technology asked for."""
+        action = message.action
+        target = self._semantic_tree_builder.get_target(action.key)
+        if target is None:
+            return
+        widget, item = target
+        if widget.is_attached and widget.screen is self.screen:
+            if not widget.is_disabled:
+                widget.perform_semantic_action(action, item)
+
+    def announce(self, text: str, priority: Priority = "polite") -> None:
+        """Have a screen reader say something that isn't on screen.
+
+        Nothing happens if there is no screen reader, or if the terminal doesn't support this.
+        [`notify`][textual.app.App.notify] both shows and announces something.
+
+        Args:
+            text: What to say.
+            priority: `"polite"` waits until the screen reader has finished speaking, and
+                `"assertive"` interrupts it.
+        """
+        if self._driver is not None and self._driver.semantics is not None:
+            self._driver.semantics.announce(text, priority)
 
     def post_display_hook(self) -> None:
         """Called immediately after a display is done. Used in tests."""

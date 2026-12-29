@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, ClassVar, Generic, Iterable, TypeVar, cast
 
+from osc508 import Element
 from rich.repr import Result
 from rich.segment import Segment
 from rich.style import Style
@@ -713,3 +714,12 @@ class SelectionList(Generic[SelectionType], OptionList):
         self._selected.clear()
         self._values.clear()
         return super().clear_options()
+
+    def get_semantics(self) -> Element | None:
+        element = super().get_semantics()
+        if element is not None:
+            element.multiselectable = True
+        return element
+
+    def _is_option_selected(self, index: int) -> bool | None:
+        return self.get_option_at_index(index).value in self._selected

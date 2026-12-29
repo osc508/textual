@@ -299,6 +299,8 @@ class LinuxDriver(Driver):
         self._query_in_band_window_resize()
         self._enable_bracketed_paste()
         self._disable_line_wrap()
+        if self.input_tty:
+            self._start_semantics()
 
         # Appears to fix an issue enabling mouse support in iTerm 3.5.0
         self._enable_mouse_support()
@@ -356,6 +358,7 @@ class LinuxDriver(Driver):
 
     def disable_input(self) -> None:
         """Disable further input."""
+        self._stop_semantics()
         try:
             if not self.exit_event.is_set():
                 signal.signal(signal.SIGWINCH, signal.SIG_DFL)

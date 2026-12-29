@@ -28,6 +28,7 @@ from typing import (
 )
 
 import rich.repr
+from osc508 import Element
 from rich.console import RenderableType
 from rich.style import Style
 
@@ -1094,6 +1095,9 @@ class Screen(Generic[ScreenResultType], Widget):
         if widgets:
             self.app.stylesheet.update_nodes(widgets, animate=True)
 
+    def get_semantics(self) -> Element | None:
+        return None
+
     def set_focus(
         self,
         widget: Widget | None,
@@ -1148,6 +1152,8 @@ class Screen(Generic[ScreenResultType], Widget):
 
         self._update_focus_styles(focused, blurred)
         self.call_after_refresh(self.refresh_bindings)
+        # In case the focus looks no different.
+        self.call_after_refresh(self.app._publish_semantics)
 
     def _extend_compose(self, widgets: list[Widget]) -> None:
         """Insert Textual's own internal widgets.
@@ -2180,6 +2186,9 @@ class ModalScreen(Screen[ScreenResultType]):
     ) -> None:
         super().__init__(name=name, id=id, classes=classes)
         self._modal = True
+
+    def get_semantics(self) -> Element | None:
+        return Element("dialog", label=self.semantic_label or self.title)
 
 
 class SystemModalScreen(ModalScreen[ScreenResultType], inherit_css=False):

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from typing import Awaitable
 
+from osc508 import Element
 from rich.repr import Result
 from typing_extensions import Final
 
@@ -233,6 +234,11 @@ class TabPane(Widget):
     def _on_descendant_focus(self, event: events.DescendantFocus):
         """Tell TabbedContent parent something is focused in this pane."""
         self.post_message(self.Focused(self))
+
+    def get_semantics(self) -> Element | None:
+        return Element(
+            "tabpanel", label=self.semantic_label or self._title.plain or None
+        )
 
 
 class TabbedContent(Widget):

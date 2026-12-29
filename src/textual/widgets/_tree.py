@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Generic, Iterable, NewType, TypeVar, cast
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import ActionName, Element
 from rich.style import NULL_STYLE, Style
 from rich.text import Text, TextType
 
@@ -13,6 +15,7 @@ from textual import events, on
 from textual._immutable_sequence_view import ImmutableSequenceView
 from textual._loop import loop_last
 from textual._segment_tools import line_pad
+from textual._semantic_keys import SemanticKeys
 from textual.binding import Binding, BindingType
 from textual.cache import LRUCache
 from textual.geometry import Region, Size, clamp
@@ -490,6 +493,7 @@ class TreeNode(Generic[TreeDataType]):
         assert self._parent is not None
         del self._parent._children[self._parent._children.index(self)]
         del self._tree._tree_nodes[self.id]
+        self._tree._semantic_keys.remove(self)
 
     def remove(self) -> None:
         """Remove this node from the tree.
@@ -780,6 +784,11 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
         self._updates = 0
         self._tree_nodes: dict[NodeID, TreeNode[TreeDataType]] = {}
         self._current_id = 0
+        self._semantic_keys: SemanticKeys[TreeNode[TreeDataType]] = SemanticKeys()
+        """Keys of the nodes for assistive technology.
+
+        IDs won't do, because `clear` starts them from 0 again.
+        """
         self.root = self._add_node(None, text_label, data)
         """The root node of the tree."""
         self._line_cache: LRUCache[LineCacheKey, Strip] = LRUCache(1024)
@@ -928,6 +937,7 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
             The `Tree` instance.
         """
         self._clear_line_cache()
+        self._semantic_keys.clear()
         self._current_id = 0
         root_label = self.root._label
         root_data = self.root.data
@@ -1599,3 +1609,77 @@ class Tree(Generic[TreeDataType], ScrollView, can_focus=True):
                     child.collapse()
 
         self.call_after_refresh(self.move_cursor, cursor_node, animate=False)
+
+    def get_node_text(self, node: TreeNode[TreeDataType]) -> str:
+        """Get the text of a node for assistive technology.
+
+        Override this if [`render_label`][textual.widgets.Tree.render_label] shows more than the
+        node's label.
+
+        Args:
+            node: A tree node.
+
+        Returns:
+            Text without icons.
+        """
+        label = node._label
+        return label.plain if isinstance(label, Text) else str(label)
+
+    def _get_node_key(self, path: list[TreeNode[TreeDataType]]) -> str:
+        """The key of the last node of a path in the element that describes the tree."""
+        return self._semantic_keys.get(
+            path[-1], lambda: "\0".join(map(self.get_node_text, path))
+        )
+
+    def get_semantics(self) -> Element | None:
+        width, height = self.scrollable_content_region.size
+        top = self.scroll_offset.y
+        cursor = self.cursor_line
+        tree_lines = self._tree_lines
+        shown = {*range(top, min(top + height, len(tree_lines)))}
+        if 0 <= cursor < len(tree_lines):
+            # It may have been scrolled out of sight with the mouse.
+            shown.add(cursor)
+        items = []
+        active = None
+        for line in sorted(shown):
+            path = tree_lines[line].path
+            node = path[-1]
+            siblings = [node] if node.parent is None else node.parent.children
+            if line == cursor:
+                active = self._get_node_key(path)
+            actions: list[ActionName] = ["click", "focus"]
+            if node.allow_expand:
+                actions.append("collapse" if node.is_expanded else "expand")
+            items.append(
+                Element(
+                    "treeitem",
+                    key=self._get_node_key(path),
+                    label=self.get_node_text(node) or None,
+                    selected=True if line == cursor else None,
+                    expanded=node.is_expanded if node.allow_expand else None,
+                    level=len(path),
+                    pos=siblings.index(node) + 1,
+                    size=len(siblings),
+                    bounds=(0, line - top, width, 1),
+                    actions=actions,
+                )
+            )
+        return Element(
+            "tree", children=items, active_descendant=active, actions=("focus",)
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if item is not None:
+            node = self._semantic_keys.find(item)
+            if node is None:
+                return
+            if action.name in ("expand", "collapse"):
+                if node.is_expanded != (action.name == "expand"):
+                    self._toggle_node(node)
+                return
+            self.move_cursor(node)
+            if action.name == "click":
+                self.action_select_cursor()
+                return
+        super().perform_semantic_action(action, item)

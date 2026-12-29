@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Iterable, Optional, Sequence
 
+from osc508 import Element
 from rich.cells import cell_len
 from rich.highlighter import Highlighter, ReprHighlighter
 from rich.style import Style
@@ -360,3 +361,12 @@ class Log(ScrollView, can_focus=True):
         for y in range(y_start, y_start + line_count):
             self._render_line_cache.discard(y)
         super().refresh_lines(y_start, line_count=line_count)
+
+    def get_semantics(self) -> Element | None:
+        top = self.scroll_offset.y
+        lines = self._lines[top : top + self.scrollable_content_region.height]
+        return Element(
+            "log",
+            value="\n".join(map(self._process_line, lines)),
+            actions=("focus", "scroll_up", "scroll_down"),
+        )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from osc508 import Element
 from rich.text import Text
 
 from textual.app import ComposeResult, RenderResult
@@ -52,6 +53,11 @@ class HeaderIcon(Widget):
             The rendered icon.
         """
         return self.icon
+
+    def get_semantics(self) -> Element | None:
+        if self.disabled:
+            return None
+        return Element("button", label="Command palette", actions=("click",))
 
 
 class HeaderClockSpace(Widget):

@@ -5,6 +5,8 @@ from itertools import groupby
 from typing import TYPE_CHECKING
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.text import Text
 
 from textual import events
@@ -138,6 +140,23 @@ class FooterKey(Widget):
 
     def _watch_compact(self, compact: bool) -> None:
         self.set_class(compact, "-compact")
+
+    def get_semantics(self) -> Element | None:
+        # The footer replaces its keys whenever the focus moves.
+        self.semantic_key = f"footer-{self.key}-{self.action}"
+        label = self.description
+        if not label and self.tooltip is not None:
+            label = str(self.tooltip)
+        return Element(
+            "button",
+            label=label or self.key_display,
+            description=self.key.replace("_", " "),
+            disabled=self._disabled,
+            actions=("click",),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        self.app.simulate_key(self.key)
 
 
 class FooterLabel(Label):
@@ -331,3 +350,6 @@ class Footer(ScrollableContainer, can_focus=False, can_focus_children=False):
 
     def on_unmount(self) -> None:
         self.screen.bindings_updated_signal.unsubscribe(self)
+
+    def get_semantics(self) -> Element | None:
+        return Element("toolbar", label=self.semantic_label or "Keys")

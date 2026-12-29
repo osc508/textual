@@ -14,7 +14,7 @@ from textual.events import (
     MouseUp,
     Paste,
 )
-from textual.messages import TerminalSupportsSynchronizedOutput
+from textual.messages import TerminalSequence, TerminalSupportsSynchronizedOutput
 
 
 def chunks(data, size):
@@ -413,3 +413,53 @@ def test_terminal_mode_reporting_synchronized_output_not_supported(parser):
     sequence = "\x1b[?2026;0$y"
     events = list(parser.feed(sequence))
     assert events == []
+
+
+TERMINAL_SEQUENCES = [
+    # OSC 508 support, device attributes, and OSC 508 messages of both kinds.
+    "\x1b[?2508;2$y",
+    "\x1b[?62;22c",
+    "\x1b[?508;1;1;4;1024;10000;7y",
+    "\x1b[?508;2y",
+    "\x1b]508;t=action:node=2:do=set_value;eyJ2YWx1ZSI6ImNhcmdvIHQifQ\x07",
+]
+
+
+@pytest.mark.parametrize("sequence", TERMINAL_SEQUENCES)
+@pytest.mark.parametrize("chunk_size", [1, 7, 1000])
+def test_terminal_sequences_are_not_typed(parser, sequence, chunk_size):
+    """Sequences only a terminal sends arrive whole, in order with the keys."""
+    events = [
+        event
+        for chunk in chunks(f"a{sequence}{sequence}\x1b[8~", chunk_size)
+        for event in parser.feed(chunk)
+    ]
+    first, *replies, last = events
+    assert first.key == "a"
+    assert [type(reply) for reply in replies] == [TerminalSequence] * 2
+    assert [reply.sequence for reply in replies] == [sequence] * 2
+    assert last.key == "end"
+
+
+def test_terminal_sequence_ended_by_string_terminator(parser):
+    events = list(parser.feed("\x1b]508;t=x;" + "A" * 1000 + "\x1b\\b"))
+    assert events[0].sequence == "\x1b]508;t=x;" + "A" * 1000 + "\x07"
+    assert [event.key for event in events[1:]] == ["b"]
+
+
+@pytest.mark.parametrize("start", ["\x1b[?508;4;0", "\x1b]508;t=action:node"])
+def test_unfinished_terminal_sequence_is_dropped(parser, start):
+    """What there was of it isn't typed, and what follows still counts."""
+    assert list(parser.feed(start)) == []
+    assert [event.key for event in parser.feed("\x1b[8~")] == ["end"]
+
+    assert list(parser.feed(start)) == []
+    parser._timeout_time = 0
+    assert list(parser.tick()) == []
+    assert [event.key for event in parser.feed("a")] == ["a"]
+
+
+def test_alt_right_square_bracket(parser):
+    assert list(parser.feed("\x1b]")) == []
+    parser._timeout_time = 0
+    assert [event.key for event in parser.tick()] == ["right_square_bracket"]

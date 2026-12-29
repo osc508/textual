@@ -16,6 +16,8 @@ from typing import (
 )
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.console import RenderableType
 from rich.padding import Padding
 from rich.protocol import is_renderable
@@ -26,6 +28,7 @@ from typing_extensions import Literal, Self, TypeAlias
 
 from textual import events
 from textual._segment_tools import line_crop
+from textual._semantic_keys import SemanticKeys
 from textual._two_way_dict import TwoWayDict
 from textual._types import SegmentLines
 from textual.binding import Binding, BindingType
@@ -748,6 +751,8 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
         # can move around without requiring us to modify the underlying data.
         self._row_locations: TwoWayDict[RowKey, int] = TwoWayDict({})
         """Maps row keys to row indices which represent row order."""
+        self._semantic_keys: SemanticKeys[RowKey] = SemanticKeys()
+        """Keys of the rows that were added without one, for assistive technology."""
         self._column_locations: TwoWayDict[ColumnKey, int] = TwoWayDict({})
         """Maps column keys to column indices which represent column order."""
 
@@ -1593,6 +1598,7 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
         self._data.clear()
         self.rows.clear()
         self._row_locations = TwoWayDict({})
+        self._semantic_keys.clear()
         if columns:
             self.columns.clear()
             self._column_locations = TwoWayDict({})
@@ -1822,6 +1828,8 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
 
         del self.rows[row_key]
         del self._data[row_key]
+        if isinstance(row_key, RowKey):
+            self._semantic_keys.remove(row_key)
 
         self.cursor_coordinate = self.cursor_coordinate
         self.hover_coordinate = self.hover_coordinate
@@ -2862,3 +2870,189 @@ class DataTable(ScrollView, Generic[CellType], can_focus=True):
             _, column_index = cursor_coordinate
             _, column_key = cell_key
             self.post_message(DataTable.ColumnSelected(self, column_index, column_key))
+
+    def _get_row_semantic_key(self, row_index: int) -> str:
+        """The key of a row in the element that describes the table."""
+        from textual._semantic_tree import content_text
+
+        row_key = self.ordered_rows[row_index].key
+        if row_key.value is not None:
+            return f"#{row_key.value}"
+        return self._semantic_keys.get(
+            row_key,
+            lambda: "\0".join(
+                content_text(self, cell) if cell else ""
+                for cell in self._get_row_renderables(row_index).cells
+            ),
+        )
+
+    def _find_semantic_row(self, key: str) -> int | None:
+        """The index of the row that has a key from `_get_row_semantic_key`."""
+        row_key = (
+            RowKey(key[1:]) if key.startswith("#") else self._semantic_keys.find(key)
+        )
+        return None if row_key is None else self._row_locations.get(row_key)
+
+    def get_semantics(self) -> Element | None:
+        from textual._semantic_tree import content_text
+
+        width, height = self.scrollable_content_region.size
+        scroll_x, scroll_y = self.scroll_offset
+        header_height = self.header_height if self.show_header else 0
+        fixed = self._get_fixed_offset()
+        columns = self.ordered_columns
+        cursor_row, cursor_column = self.cursor_coordinate
+        cursor_type = (
+            self.cursor_type if self.show_cursor and self.row_count else "none"
+        )
+
+        def place(region: Region, fixed_x: bool, fixed_y: bool) -> Region:
+            """Get where something is, or an empty region if it's scrolled out of sight."""
+            x = region.x - (0 if fixed_x else scroll_x)
+            y = region.y - (0 if fixed_y else scroll_y)
+            left = 0 if fixed_x else fixed.left
+            top = 0 if fixed_y else fixed.top
+            shown = Region.from_corners(left, top, max(left, width), max(top, height))
+            return Region(x, y, region.width, region.height).intersection(shown)
+
+        cells_x: list[tuple[int, Region]] = []
+        for column_index in range(len(columns)):
+            column_region = self._get_column_region(column_index)
+            region = place(
+                Region(column_region.x, 0, column_region.width, 1),
+                column_index < self.fixed_columns,
+                True,
+            )
+            if region or (cursor_type == "cell" and column_index == cursor_column):
+                cells_x.append((column_index, region))
+        labels = [content_text(self, column.label) for column in columns]
+
+        rows = []
+        if self.show_header:
+            rows.append(
+                Element(
+                    "row",
+                    key="header",
+                    bounds=(0, 0, width, header_height),
+                    children=[
+                        Element(
+                            "columnheader",
+                            key=f"header:{column_index}",
+                            label=labels[column_index] or None,
+                            col=column_index,
+                            bounds=(x.x, 0, x.width, header_height),
+                            actions=("click",),
+                        )
+                        for column_index, x in cells_x
+                    ],
+                )
+            )
+
+        shown_rows: dict[int, None] = {}
+        row_offsets = self._y_offsets
+        for y in range(height - header_height):
+            line = y if y < fixed.top - header_height else y + scroll_y
+            if line < len(row_offsets):
+                shown_rows[self.get_row_index(row_offsets[line][0])] = None
+        if cursor_type in ("cell", "row"):
+            shown_rows[cursor_row] = None
+
+        for row_index in sorted(shown_rows):
+            row_key = self._get_row_semantic_key(row_index)
+            row_region = place(
+                self._get_row_region(row_index), True, row_index < self.fixed_rows
+            )
+            renderables = self._get_row_renderables(row_index)
+            texts = [
+                content_text(self, cell) if cell else "" for cell in renderables.cells
+            ]
+            row_label = (
+                content_text(self, renderables.label) if renderables.label else ""
+            )
+            is_cursor = row_index == cursor_row
+            cells = []
+            for column_index, x in cells_x:
+                cell_is_cursor = (
+                    cursor_type == "cell"
+                    and is_cursor
+                    and column_index == cursor_column
+                )
+                cells.append(
+                    Element(
+                        "gridcell",
+                        key=f"{row_key}:{column_index}",
+                        label=texts[column_index] or None,
+                        description=(
+                            labels[column_index] or None if cell_is_cursor else None
+                        ),
+                        selected=True if cell_is_cursor else None,
+                        row=row_index,
+                        col=column_index,
+                        bounds=(x.x, row_region.y, x.width, row_region.height),
+                        actions=() if cursor_type == "none" else ("click", "focus"),
+                    )
+                )
+            by_row = cursor_type == "row"
+            named = (
+                ", ".join(filter(None, [row_label, *texts])) if by_row else row_label
+            )
+            rows.append(
+                Element(
+                    "row",
+                    key=row_key,
+                    label=named or None,
+                    selected=True if by_row and is_cursor else None,
+                    row=row_index,
+                    pos=row_index + 1,
+                    size=self.row_count,
+                    bounds=row_region,
+                    actions=("click", "focus") if by_row else (),
+                    children=cells,
+                )
+            )
+
+        active = None
+        if cursor_type == "row":
+            active = self._get_row_semantic_key(cursor_row)
+        elif cursor_type == "cell":
+            active = f"{self._get_row_semantic_key(cursor_row)}:{cursor_column}"
+        elif cursor_type == "column" and self.show_header:
+            active = f"header:{cursor_column}"
+        return Element(
+            "grid",
+            rows=self.row_count,
+            cols=len(columns),
+            children=rows,
+            active_descendant=active,
+            actions=("focus",),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if item is None:
+            super().perform_semantic_action(action, item)
+            return
+        if item.startswith("header:"):
+            column_index = int(item[len("header:") :])
+            if column_index < len(self.columns):
+                column = self.ordered_columns[column_index]
+                self.post_message(
+                    DataTable.HeaderSelected(
+                        self, column.key, column_index, label=column.label
+                    )
+                )
+            return
+        column_index = self.cursor_coordinate.column
+        row_index = self._find_semantic_row(item)
+        if row_index is None:
+            row, _, column_number = item.rpartition(":")
+            if not column_number.isdigit():
+                return
+            column_index = int(column_number)
+            row_index = self._find_semantic_row(row)
+            if row_index is None:
+                return
+        self.move_cursor(row=row_index, column=column_index)
+        if action.name == "click":
+            self.action_select_cursor()
+        else:
+            self.focus()

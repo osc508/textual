@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import threading
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Iterator, Literal, TextIO
 
-from textual import events, log, messages
+import osc508
+
+from textual import constants, events, log, messages
+from textual._semantic_tree import SemanticsAction, SemanticsWanted
 from textual.events import MouseUp
 
 if TYPE_CHECKING:
@@ -43,6 +47,9 @@ class Driver(ABC):
         self._auto_restart = True
         """Should the application auto-restart (where appropriate)?"""
         self.cursor_origin: tuple[int, int] | None = None
+        self.semantics: osc508.Client | None = None
+        """Sends the terminal what is on screen for assistive technology, if the terminal can be asked
+        whether it wants to know."""
 
     @property
     def is_headless(self) -> bool:
@@ -82,6 +89,12 @@ class Driver(ABC):
         """
         # NOTE: This runs in a thread.
         # Avoid calling methods on the app.
+        if (
+            self.semantics is not None
+            and isinstance(message, messages.TerminalSequence)
+            and self.semantics.feed(message.sequence)
+        ):
+            return
         message.set_sender(self._app)
         if self.cursor_origin is None:
             offset_x = 0
@@ -130,6 +143,44 @@ class Driver(ABC):
             self._last_move_event = message
 
         self.send_message(message)
+
+    def _start_semantics(self) -> None:
+        """Ask the terminal if it wants to know what is on screen, for assistive technology.
+
+        Call this once input is read, because that is where the answer comes from.
+        """
+        if self.semantics is not None:
+            self.semantics.resume()
+            return
+        # Apple's terminal writes the end of the question on the screen.
+        if (
+            not constants.SEMANTICS
+            or os.environ.get("TERM_PROGRAM", "") == "Apple_Terminal"
+        ):
+            return
+
+        def write(data: str) -> None:
+            self.write(data)
+            self.flush()
+
+        # The callbacks are called where input is read.
+        self.semantics = osc508.Client(
+            self._app.title,
+            write,
+            on_demand=lambda: self.send_message(SemanticsWanted()),
+            on_action=lambda action: self.send_message(SemanticsAction(action)),
+            text_actions=True,
+        )
+        self.semantics.start()
+
+    def _stop_semantics(self) -> None:
+        """Stop telling the terminal what is on screen.
+
+        Call this while input is still read. It waits for the last of what the terminal sends, so
+        that the shell doesn't get it.
+        """
+        if self.semantics is not None:
+            self.semantics.suspend()
 
     @abstractmethod
     def write(self, data: str) -> None:

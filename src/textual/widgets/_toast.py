@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from osc508 import Action as SemanticAction
+from osc508 import Element, Role
+
 from textual import on
 from textual.containers import Container
 from textual.content import Content
@@ -141,6 +144,17 @@ class Toast(Static, inherit_css=False):
         # inside an alignment container. The testing that we are is as much
         # to keep type checkers happy as anything else.
         (self.parent if isinstance(self.parent, ToastHolder) else self).remove()
+
+    def get_semantics(self) -> Element | None:
+        # A toast that stands for the same notification on another screen isn't a new one.
+        notification = self._notification
+        self.semantic_key = f"toast-{notification.identity}"
+        text = " ".join(self.render().plain.split())
+        role: Role = "alert" if notification.severity == "error" else "status"
+        return Element(role, label=text, actions=("click", "dismiss"))
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        self._expire()
 
 
 class ToastRack(Container, inherit_css=False):

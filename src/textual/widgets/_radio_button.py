@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from osc508 import Element
+
 from textual.widgets._toggle_button import ToggleButton
 
 
@@ -31,3 +33,9 @@ class RadioButton(ToggleButton):
         def control(self) -> RadioButton:
             """Alias for [Changed.radio_button][textual.widgets.RadioButton.Changed.radio_button]."""
             return self.radio_button
+
+    def get_semantics(self) -> Element | None:
+        element = super().get_semantics()
+        if element is not None:
+            element.role = "radio"
+        return element

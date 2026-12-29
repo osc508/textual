@@ -7,6 +7,8 @@ from rich.align import Align, AlignMethod
 if TYPE_CHECKING:
     from textual.app import RenderResult
 
+from osc508 import Element
+
 from textual.geometry import Size
 from textual.renderables.digits import Digits as DigitsRenderable
 from textual.selection import Selection
@@ -110,3 +112,6 @@ class Digits(Widget):
             The height of the content.
         """
         return 3  # Always 3 lines
+
+    def get_semantics(self) -> Element | None:
+        return Element("text", label=self._value) if self._value.strip() else None

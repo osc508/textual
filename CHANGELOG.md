@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Added a description of what is on screen for screen readers, in terminals that support [OSC 508](https://github.com/osc508/spec)
+- Added `Widget.get_semantics`, `Widget.perform_semantic_action`, `Widget.semantic_children`, `Widget.semantic_label`, `Widget.semantic_popup` and `Widget.semantic_key`, for widgets that describe themselves
+- Added `App.announce`
+- Added `Tree.get_node_text`
+- Added `textual.semantics`
+- Added `TEXTUAL_SEMANTICS` env var, which turns the description off when it is `0`
+- Added `messages.TerminalSequence`, for private CSI sequences and OSC 508 messages from the terminal that Textual has no other message for
+
+### Fixed
+
+- Fixed replies and messages from the terminal being typed into the app when Textual doesn't know them, or when they arrive slowly
+
 ## [8.2.8] - 2026-06-30
 
 ### Fixed
