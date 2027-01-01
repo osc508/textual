@@ -1265,6 +1265,8 @@ class CommandPalette(SystemModalScreen[None]):
         except AttributeError:
             return
         command_action()
+        if action != "select":
+            self.query_one(CommandInput).semantic_popup_entered = True
 
     def _action_cursor_down(self) -> None:
         """Handle the cursor down action.
@@ -1277,6 +1279,7 @@ class CommandPalette(SystemModalScreen[None]):
         if commands.option_count and not self._list_visible:
             self._list_visible = True
             commands.highlighted = 0
+            self.query_one(CommandInput).semantic_popup_entered = True
         elif (
             commands.option_count
             and not commands.get_option_at_index(0).id == self._NO_MATCHES

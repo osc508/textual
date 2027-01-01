@@ -57,7 +57,9 @@ class HeaderIcon(Widget):
     def get_semantics(self) -> Element | None:
         if self.disabled:
             return None
-        return Element("button", label="Command palette", actions=("click",))
+        return Element(
+            "button", label="Command palette", has_popup="dialog", actions=("click",)
+        )
 
 
 class HeaderClockSpace(Widget):

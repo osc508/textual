@@ -519,6 +519,7 @@ class Input(ScrollView):
         return Selection(clamp(start, 0, value_length), clamp(end, 0, value_length))
 
     def _watch_selection(self, selection: Selection) -> None:
+        self.semantic_popup_entered = False
         self.app.clear_selection()
         self.app.cursor_position = self.cursor_screen_offset
         if not self._initial_value:
@@ -546,6 +547,7 @@ class Input(ScrollView):
 
     def _watch_value(self, value: str) -> None:
         """Update the virtual size and suggestion when the value changes."""
+        self.semantic_popup_entered = False
         self.virtual_size = Size(self.content_width, 1)
         self._suggestion = ""
         if self.suggester and value:

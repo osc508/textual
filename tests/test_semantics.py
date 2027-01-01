@@ -164,8 +164,8 @@ async def test_controls():
             'button "Stop" disabled',
             'checkbox "Agree" checked=true [click, focus]',
             "radiogroup [focus]",
-            '  radio "One" checked=false [click]',
-            '  radio "Two" checked=true [click]',
+            '  radio "One" checked=false 1/2 [click, focus]',
+            '  radio "Two" checked=true 2/2 [click, focus]',
             'button "More" collapsed [click, focus, expand]',
             'progressbar value="25%" num=1',
         ]
@@ -180,6 +180,27 @@ async def test_controls():
         assert app.find("checkbox").checked is False
         assert app.find("text", "hidden")
         assert app.find("radio", "One").checked is True
+
+
+async def test_radio_buttons_have_the_focus_themselves():
+    app = SemanticApp(RadioSet(RadioButton("One"), RadioButton("Two", value=True)))
+    async with app.run_test() as pilot:
+        assert app.tree.focus == app.find("radio", "One").key
+        await pilot.press("down", "up")
+        assert app.tree.focus == app.find("radio", "One").key
+        # That only moves there, and so does this.
+        assert app.find("radio", "Two").checked is True
+        await app.act(app.find("radio", "Two"), "focus")
+        assert app.tree.focus == app.find("radio", "Two").key
+        await app.act(app.find("radio", "One"), "focus")
+        assert app.tree.focus == app.find("radio", "One").key
+        assert app.find("radio", "One").checked is False
+
+
+async def test_only_what_can_be_disabled_is():
+    app = SemanticApp(Vertical(Label("Text"), Button("Go"), disabled=True))
+    async with app.run_test():
+        assert app.described == ['text "Text"', 'button "Go" disabled']
 
 
 async def test_input():
@@ -507,7 +528,7 @@ async def test_modal_screen_is_a_dialog():
         ]
 
 
-async def test_command_palette_keeps_the_focus_in_its_field():
+async def test_command_palette_has_the_focus_where_the_user_is():
     app = SemanticApp()
     async with app.run_test() as pilot:
         await pilot.press("ctrl+p")
@@ -515,13 +536,22 @@ async def test_command_palette_keeps_the_focus_in_its_field():
         field = app.find("combobox")
         assert app.tree.focus == field.key
         assert field.expanded
-        assert field.controls == [app.find("listbox").key]
+        assert field.controls == (app.find("listbox").key,)
         first = app.find("listbox").children[0].key
         assert field.active_descendant == first
         # Another command in the same place is another option.
         await pilot.press("q")
         await pilot.pause(0.5)
         assert app.find("combobox").active_descendant not in (None, first)
+        # The arrow keys go to a command, and typing goes back to the field.
+        await pilot.press("down")
+        command = app.screen.query_one("CommandList").get_semantics()
+        assert app.tree.focus.endswith(command.active_descendant)
+        assert app.find("combobox").active_descendant is None
+        await pilot.press("left")
+        assert app.tree.focus == app.find("combobox").key
+        await pilot.press("down", "u")
+        assert app.tree.focus == app.find("combobox").key
 
 
 async def test_notifications():

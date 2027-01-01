@@ -360,6 +360,11 @@ class Widget(DOMNode):
     """For a field that keeps the focus while the user picks from a list, such as one with
     suggestions: the widget that shows the list."""
 
+    semantic_popup_entered: Reactive[bool] = Reactive(False)
+    """Whether the user has gone to an item in the [`semantic_popup`][textual.widget.Widget.semantic_popup],
+    such as with the arrow keys. Assistive technology then reads that item instead of the field. An
+    [`Input`][textual.widgets.Input] sets it back to `False` when its text or cursor changes."""
+
     loading: Reactive[bool] = Reactive(False)
     """If set to `True` this widget will temporarily be replaced with a loading indicator."""
 

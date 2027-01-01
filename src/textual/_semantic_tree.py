@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Iterable, cast
 import rich.repr
 from osc508 import Action, Bounds, Element
 from osc508 import Region as InlineRegion
-from osc508 import Tree
+from osc508 import Tree, one_line
 
 from textual import events
 from textual.content import Content
@@ -48,6 +48,42 @@ _NAMED_ROLES = frozenset(
     }
 )
 """Roles that need a label, so one is looked for on screen if the widget has none."""
+
+_DISABLED_ROLES = frozenset(
+    {
+        "button",
+        "checkbox",
+        "columnheader",
+        "combobox",
+        "grid",
+        "gridcell",
+        "group",
+        "link",
+        "listbox",
+        "menu",
+        "menubar",
+        "menuitem",
+        "menuitemcheckbox",
+        "menuitemradio",
+        "option",
+        "radio",
+        "radiogroup",
+        "row",
+        "rowheader",
+        "scrollbar",
+        "searchbox",
+        "slider",
+        "spinbutton",
+        "switch",
+        "tab",
+        "tablist",
+        "textbox",
+        "toolbar",
+        "tree",
+        "treeitem",
+    }
+)
+"""Roles that can be disabled. It means nothing on others, such as text."""
 
 
 @rich.repr.auto
@@ -105,7 +141,7 @@ def widget_text(widget: Widget) -> str:
     if not renders_itself(widget):
         return ""
     text = visual_text(widget, widget._render())
-    return " ".join(text.split()) if has_words(text) else ""
+    return one_line(text) if has_words(text) else ""
 
 
 def renders_itself(widget: Widget) -> bool:
@@ -139,7 +175,7 @@ def get_label(widget: Widget) -> str | None:
         return widget.semantic_label
     if title := widget._border_title:
         if has_words(title.plain):
-            return " ".join(title.plain.split())
+            return one_line(title.plain)
     if label := _get_preceding_label(widget):
         return label
     if widget.tooltip is not None:
@@ -169,7 +205,7 @@ def _get_container_title(widget: Widget) -> str | None:
     while isinstance(node, DOMNode):
         title = getattr(node, "_border_title", None)
         if title is not None and has_words(title.plain):
-            return " ".join(title.plain.split())
+            return one_line(title.plain)
         node = node.parent
     return None
 
@@ -195,7 +231,8 @@ class SemanticTreeBuilder:
         self._targets = {}
         self._visible = screen._compositor.visible_widgets
         self._elements: dict[Widget, Element] = {}
-        self._popups: list[tuple[Element, Widget]] = []
+        self._popups: list[tuple[Widget, Element, Widget]] = []
+        self._popup_focus: dict[Widget, str | None] = {}
         focused = screen.focused
         if focused is None and not self._app.app_focus:
             # The terminal has lost the focus, and the widget gets it back with it.
@@ -215,8 +252,8 @@ class SemanticTreeBuilder:
 
         self._focused = focused
         children = self._describe(screen)
-        for element, popup in self._popups:
-            self._connect_popup(element, popup)
+        for widget, element, popup in self._popups:
+            self._popup_focus[widget] = self._connect_popup(widget, element, popup)
         root = Element(
             "group", key="app", label=self._app.title or None, children=children
         )
@@ -225,7 +262,12 @@ class SemanticTreeBuilder:
         ancestor: Widget | None = focused or screen
         while ancestor is not None and ancestor is not self._app:
             if ancestor in self._elements:
-                focus = self._elements[ancestor].key
+                element = self._elements[ancestor]
+                focus = self._popup_focus.get(ancestor) or element.key
+                if element.role == "radiogroup" and element.active_descendant:
+                    # Screen readers say more about a radio button that has the focus itself.
+                    focus = element.active_descendant
+                    element.active_descendant = None
                 break
             ancestor = cast("Widget | None", ancestor.parent)
 
@@ -278,13 +320,13 @@ class SemanticTreeBuilder:
             self._add_description(widget, element)
         self._merge_same_name(element)
         element.busy = element.busy or widget.loading
-        element.disabled = element.disabled or widget.is_disabled
-        if element.disabled:
+        if element.disabled or widget.is_disabled:
+            element.disabled = element.role in _DISABLED_ROLES
             element.actions = ()
 
         popup = widget.semantic_popup
         if popup is not None:
-            self._popups.append((element, popup))
+            self._popups.append((widget, element, popup))
         return [element]
 
     def _merge_same_name(self, element: Element) -> None:
@@ -336,7 +378,7 @@ class SemanticTreeBuilder:
                     bounds = bounds.intersection(content).intersection(area)
                     item.bounds = Bounds(*bounds) if bounds else None
                 if widget.is_disabled:
-                    item.disabled = True
+                    item.disabled = item.role in _DISABLED_ROLES
                     item.actions = ()
                 place_items(item.children)
 
@@ -356,14 +398,21 @@ class SemanticTreeBuilder:
             if tooltip and tooltip != element.label:
                 element.description = tooltip
 
-    def _connect_popup(self, element: Element, popup: Widget) -> None:
-        """Point a field at the list that the keys move through while it has the focus."""
+    def _connect_popup(
+        self, widget: Widget, element: Element, popup: Widget
+    ) -> str | None:
+        """Point a field at the list that the keys move through while it has the focus.
+
+        Returns:
+            The key of what has the focus, as far as assistive technology is concerned.
+        """
         element.role = "combobox"
         described = self._elements.get(popup)
-        element.expanded = described is not None
-        if described is not None and described.key is not None:
-            element.controls = [described.key]
-            element.active_descendant = described.active_descendant
+        return element.connect_list(
+            described,
+            None if described is None else described.active_descendant,
+            at_item=widget.semantic_popup_entered,
+        )
 
 
 def _first_label(elements: Iterable[Element]) -> str | None:
