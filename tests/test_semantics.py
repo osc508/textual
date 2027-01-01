@@ -654,3 +654,51 @@ async def test_clickable_text_is_a_button():
         await app.act(app.find("button", "Press me"), "click")
         await pilot.pause()
         assert len(clicks) == 1
+
+
+async def test_scrollbars():
+    """Scroll bars say how far down the user is, and are next to what they scroll."""
+    lines = Static("\n".join("wide " * 30 for _ in range(50)))
+    lines.styles.width = 150
+    area = VerticalScroll(lines)
+    area.semantic_label = "Notes"
+    area.styles.overflow_x = "auto"
+    app = SemanticApp(area)
+    async with app.run_test(size=(40, 10)) as pilot:
+        await pilot.pause()
+        element = app.find("group", "Notes")
+        vertical, horizontal = [
+            child for child in app.tree.root.children if child.role == "scrollbar"
+        ]
+        assert (vertical.num, vertical.min, vertical.orientation) == (0, 0, None)
+        assert vertical.max == area.max_scroll_y
+        assert horizontal.orientation == "horizontal"
+        assert horizontal.max == area.max_scroll_x
+        for scrollbar in (vertical, horizontal):
+            assert scrollbar.label == "Notes"
+            assert list(scrollbar.controls) == [element.key]
+        await app.act(vertical, "scroll_down")
+        await pilot.wait_for_animation()
+        assert area.scroll_y > 0
+        assert app.find("scrollbar").num == round(area.scroll_y)
+
+
+async def test_required():
+    """Fields can say that they have to be filled in, and other widgets can't."""
+    name = Input(placeholder="Name")
+    name.semantic_required = True
+    button = Button("Save")
+    button.semantic_required = True
+    async with SemanticApp(name, button).run_test() as pilot:
+        assert pilot.app.find("textbox").required
+        assert not pilot.app.find("button").required
+
+
+async def test_select_names_its_list():
+    """A select says which list it opens."""
+    app = SemanticApp(Select([("Red", 1), ("Green", 2)], prompt="Pick"))
+    async with app.run_test() as pilot:
+        assert not app.find("combobox").controls
+        await app.act(app.find("combobox"), "expand")
+        await pilot.pause()
+        assert list(app.find("combobox").controls) == [app.find("listbox").key]

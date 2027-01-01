@@ -25,6 +25,14 @@ field.semantic_label = "New task"
 
 It also names containers and modal screens.
 
+## Required fields
+
+Set [`semantic_required`][textual.widget.Widget.semantic_required] on a field that can't be left empty, so that screen readers say so before the user gets an error:
+
+```python
+field.semantic_required = True
+```
+
 ## Announcements
 
 [Notifications](../widgets/toast.md) are read out when they show up. Use [`App.announce`][textual.app.App.announce] for something that a user who sees the screen would notice, but that has no text of its own:

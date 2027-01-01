@@ -356,6 +356,9 @@ class Widget(DOMNode):
     semantic_label: str | None = None
     """Names the widget for assistive technology, if nothing on screen does."""
 
+    semantic_required: bool = False
+    """Tells assistive technology that the user has to fill in the field or choose something."""
+
     semantic_popup: Widget | None = None
     """For a field that keeps the focus while the user picks from a list, such as one with
     suggestions: the widget that shows the list."""

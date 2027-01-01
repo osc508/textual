@@ -746,6 +746,7 @@ class Select(Generic[SelectType], Vertical, can_focus=True):
             value=value,
             readonly=True,
             expanded=self.expanded,
+            controls=[overlay.semantic_key for overlay in self.semantic_children],
             actions=("click", "focus", "collapse" if self.expanded else "expand"),
         )
 

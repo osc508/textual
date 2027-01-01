@@ -1802,14 +1802,14 @@ files = [
 
 [[package]]
 name = "osc508"
-version = "0.5.0"
+version = "0.5.1"
 description = "OSC 508 for Python. Make terminal programs accessible."
 optional = false
 python-versions = ">=3.9"
 groups = ["main"]
 files = [
-    {file = "osc508-0.5.0-py3-none-any.whl", hash = "sha256:bcc2b3e5d0098f55bef5c1b09bc157edf3ea24ea329a99ff2ae81a7cbde8796d"},
-    {file = "osc508-0.5.0.tar.gz", hash = "sha256:bc9c90f9e74854d5e80f012fa5593f12529044c15aad68a257bc7640a235fd78"},
+    {file = "osc508-0.5.1-py3-none-any.whl", hash = "sha256:9e0557039eee5f8781d474d9a86133aa21c40e8c20ed3e85b5b8896b34458488"},
+    {file = "osc508-0.5.1.tar.gz", hash = "sha256:154260d4c40c61bd2f999a25e99a1b3f21402dd3fd2bc078df657b1ef1a22626"},
 ]
 
 [[package]]
@@ -3197,4 +3197,4 @@ syntax = ["tree-sitter", "tree-sitter-bash", "tree-sitter-css", "tree-sitter-go"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.9"
-content-hash = "06057e376cf4a44ac6ebba43d56e2799712e04f85233f68f031d75ed9867ad87"
+content-hash = "94ef0077bb4bfdbcc252476116add666798fd556c0a925fd0208ba9000a8d538"

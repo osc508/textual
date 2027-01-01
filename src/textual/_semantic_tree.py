@@ -85,6 +85,21 @@ _DISABLED_ROLES = frozenset(
 )
 """Roles that can be disabled. It means nothing on others, such as text."""
 
+_REQUIRED_ROLES = frozenset(
+    {
+        "checkbox",
+        "combobox",
+        "listbox",
+        "radiogroup",
+        "searchbox",
+        "spinbutton",
+        "switch",
+        "textbox",
+        "tree",
+    }
+)
+"""Roles that can be required."""
+
 
 @rich.repr.auto
 class SemanticsWanted(Message, bubble=False, verbose=True):
@@ -320,6 +335,8 @@ class SemanticTreeBuilder:
             self._add_description(widget, element)
         self._merge_same_name(element)
         element.busy = element.busy or widget.loading
+        if widget.semantic_required and element.role in _REQUIRED_ROLES:
+            element.required = True
         if element.disabled or widget.is_disabled:
             element.disabled = element.role in _DISABLED_ROLES
             element.actions = ()
@@ -327,7 +344,25 @@ class SemanticTreeBuilder:
         popup = widget.semantic_popup
         if popup is not None:
             self._popups.append((widget, element, popup))
-        return [element]
+        return [element, *self._describe_scrollbars(widget, element)]
+
+    def _describe_scrollbars(self, widget: Widget, element: Element) -> list[Element]:
+        """Describe the scroll bars next to what they scroll, as a list only has options in it."""
+        scrollbars: list[Element] = []
+        for scrollbar, shown in (
+            (widget._vertical_scrollbar, widget.show_vertical_scrollbar),
+            (widget._horizontal_scrollbar, widget.show_horizontal_scrollbar),
+        ):
+            if scrollbar is None or not shown or element.key is None:
+                continue
+            for described in self._describe(scrollbar):
+                described.label = element.label
+                described.controls = (element.key,)
+                if widget.is_disabled:
+                    described.disabled = True
+                    described.actions = ()
+                scrollbars.append(described)
+        return scrollbars
 
     def _merge_same_name(self, element: Element) -> None:
         """Leave out groups with the same name as what they are in, so it isn't read twice.

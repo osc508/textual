@@ -13,6 +13,8 @@ from math import ceil
 from typing import ClassVar, Type
 
 import rich.repr
+from osc508 import Action as SemanticAction
+from osc508 import Element
 from rich.color import Color
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.segment import Segment, Segments
@@ -398,6 +400,25 @@ class ScrollBar(Widget):
 
     async def _on_click(self, event: events.Click) -> None:
         event.stop()
+
+    def get_semantics(self) -> Element | None:
+        end = ceil(self.window_virtual_size) - self.window_size
+        if end <= 0:
+            return None
+        return Element(
+            "scrollbar",
+            num=min(round(self.position), end),
+            min=0,
+            max=end,
+            orientation=None if self.vertical else "horizontal",
+            actions=("scroll_up", "scroll_down"),
+        )
+
+    def perform_semantic_action(self, action: SemanticAction, item: str | None) -> None:
+        if action.name == "scroll_up":
+            self.action_scroll_up()
+        elif action.name == "scroll_down":
+            self.action_scroll_down()
 
 
 class ScrollBarCorner(Widget):
