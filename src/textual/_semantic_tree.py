@@ -323,12 +323,17 @@ class SemanticTreeBuilder:
                 element.placeholder = None
         if element.role == "tablist" and element.label is None:
             element.label = _get_container_title(widget) or "Tabs"
-        if (
-            element.role == "group"
-            and element.label is None
-            and "scroll_down" in element.actions
-        ):
-            element.label = "Scrollable area"
+        if element.role == "group" and "scroll_down" in element.actions:
+            element.label = element.label or "Scrollable area"
+            if element.description is None and widget.max_scroll_y > 0:
+                # The focus stays here, so this is how scrolling with the keys is heard. It's
+                # where an animation ends, or else every step on the way would be read out.
+                top = round(widget.scroll_target_y)
+                height = widget.scrollable_content_region.height
+                total = widget.virtual_size.height
+                element.description = (
+                    f"lines {top + 1} to {min(top + height, total)} of {total}"
+                )
         if element.role in ("dialog", "alertdialog") and element.label is None:
             element.label = _first_label(element.children)
         if element.description is None and element.role in _NAMED_ROLES:

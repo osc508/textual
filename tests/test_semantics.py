@@ -681,6 +681,11 @@ async def test_scrollbars():
         await pilot.wait_for_animation()
         assert area.scroll_y > 0
         assert app.find("scrollbar").num == round(area.scroll_y)
+        total = area.virtual_size.height
+        assert element.description == f"lines 1 to 9 of {total}"
+        top, height = round(area.scroll_y), area.scrollable_content_region.height
+        description = app.find("group", "Notes").description
+        assert description == f"lines {top + 1} to {top + height} of {total}"
 
 
 async def test_required():
